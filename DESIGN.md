@@ -77,6 +77,8 @@ Esquinas casi rectas (4px en recuadros, 8px en controles), como un plano. Las pa
 ## Components
 Menú: línea vertical con paradas; la parada activa se rellena de rojo. Cifras: leyenda con puntos guía. Recuadros: borde fino de tinta, sin sombra. Botón primario rojo; secundario con contorno de tinta que se invierte al pasar el mouse. Tablas: encabezado de tinta con filete grueso, filas con filete fino.
 
+Boletería (/boleteria): mismo mundo del ERP. Barra negra con borde rojo; tablero de salidas en una hoja con marco (hora grande en cifras tabulares, libres y barra de ocupación); a la derecha el plano del coche como objeto (asientos con relieve, ocupados rayados, elegidos en rojo), pasajeros, cobro y un botón rojo grande. Boleto de 80 mm en blanco y negro con QR.
+
 En vivo: tarjetas de viaje de 14px con una línea de paradas en chico (coche negro con franja roja); la línea vertical de paradas (hechas en rojo, la próxima con anillo que late); carteles de parada sobre poste en la ventanilla.
 
 ## Do's and Don'ts

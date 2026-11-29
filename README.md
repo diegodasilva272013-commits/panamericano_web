@@ -172,3 +172,19 @@ Cómo se activa:
 3. En ERP → Flota → Viajes, asignar el **coche** a cada salida. Desde que el coche sale, aparece en `/envivo`.
 
 Qué ve el público: solo los viajes en curso y los que salen en las próximas 3 horas, con el número interno del coche, su última posición y las paradas hechas. Nunca la patente, el IMEI, la velocidad ni las alertas (las tablas siguen cerradas; entra solo por dos funciones de lectura).
+
+## Boletería (`/boleteria`), boletos con código y cupos externos
+
+- **Vendedores:** cada vendedor entra en `/boleteria` con su usuario y contraseña y vende los pasajes que suben en su boletería. Los usuarios se crean en ERP → Boletería → Vendedores.
+- **Venta:** a la izquierda están las salidas del día con los asientos libres; a la derecha, el plano del coche, el destino, el pasajero (nombre y DNI opcionales) y el cobro. El sistema propone los mejores asientos libres y se cobra con Enter.
+- **Cobro:** en efectivo (calcula el vuelto), con QR de Mercado Pago de esa venta (se confirma solo) o con el Mercado Pago de siempre del local (se anota el número de operación). Si el tramo no tiene tarifa cargada, el vendedor escribe el precio y queda registrado.
+- **Boleto impreso** (térmica de 80 mm): uno por asiento, con código al azar firmado por la base y un QR que lleva a `/verificar`. Un código inventado o un boleto con datos cambiados no pasa la verificación.
+- **Caja del día:** efectivo y Mercado Pago, boletos emitidos, reimpresión y anulación con motivo (libera el asiento y descuenta de la caja).
+- **Cupos externos** (ERP → Boletería → Cupos externos): se apartan asientos de una salida para una plataforma que vende afuera y se devuelven los que no vendió.
+- **Tiempo real:** todo usa la misma tabla de asientos. Lo vendido por la web, por cualquier boletería o apartado para una plataforma se descuenta en todos lados y la base impide vender dos veces el mismo asiento.
+
+Cómo se activa:
+
+1. En Supabase → SQL Editor ejecutar `supabase/boleteria.sql` (después de `pagos.sql`).
+2. En Vercel cargar `SUPABASE_SERVICE_ROLE_KEY` (la clave de servicio **nueva**). Hace falta para crear usuarios de vendedores y para los pagos online.
+3. Para el QR de Mercado Pago en el mostrador y para cobrar en la web: ver `docs/guia-mercadopago-para-el-dueno.md`.

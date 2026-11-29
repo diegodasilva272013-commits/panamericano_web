@@ -1,0 +1,200 @@
+/* Boletería · mismo mundo que el ERP (hoja de carta: papel, tinta y el rojo del logo).
+   Pantalla de mostrador: se lee de un vistazo con fila de gente; lo elegido y el cobro en rojo; nada de adorno. */
+.bol{min-height:100dvh;display:flex;flex-direction:column}
+
+/* barra: el margen negro de la hoja */
+.bol .top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:20px;min-height:64px;padding:8px 20px;background:#0d0c0b;color:#f3efe6;border-bottom:2px solid var(--accent)}
+.top__logo{height:44px;width:auto}
+.top__who{display:flex;flex-direction:column;line-height:1.15}
+.top__who span{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:rgba(243,239,230,.6);font-weight:700}
+.top__who strong,.top__who select{font:700 17px var(--f-display);color:#fff}
+.top__who select{background:transparent;border:0;padding:0;cursor:pointer}
+.top__who select option{color:var(--ink)}
+.tabs2{display:flex;gap:4px;margin-left:12px;padding:4px;border-radius:12px;background:rgba(243,239,230,.08)}
+.tabs2 button{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border-radius:9px;font-weight:700;font-size:14px;color:rgba(243,239,230,.78);transition:background .2s var(--ease),color .2s var(--ease)}
+.tabs2 button:hover{color:#fff}
+.tabs2 button.is-on{background:var(--accent);color:#fff}
+.top__me{margin-left:auto;display:flex;align-items:center;gap:16px;font-weight:600;font-size:14px}
+.top__st{font-size:12.5px;color:rgba(243,239,230,.6);font-variant-numeric:tabular-nums}
+.bol .top .link{color:#f3efe6;border-color:rgba(243,239,230,.3)}
+
+.bol__main{flex:1;display:grid;grid-template-columns:minmax(330px,400px) minmax(0,1fr);gap:20px;align-items:start;padding:20px;background:var(--paper) url(/img/curvas-nivel.svg) center top/cover fixed}
+
+/* tablero de salidas */
+.board{position:sticky;top:84px;display:flex;flex-direction:column;max-height:calc(100dvh - 104px);background:var(--sheet);border:1.5px solid var(--ink);box-shadow:inset 0 0 0 4px var(--sheet),inset 0 0 0 5px var(--rule-2);border-radius:4px}
+.board__head{padding:18px 18px 12px;border-bottom:1px solid var(--rule-2)}
+.board__head h1{font:700 26px var(--f-display);letter-spacing:-.025em}
+.days{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.days button{min-height:36px;padding:0 12px;border-radius:8px;font-weight:700;font-size:13.5px;box-shadow:inset 0 0 0 1px var(--rule-2)}
+.days button::first-letter{text-transform:uppercase}
+.days button.is-on{background:var(--ink);color:var(--sheet);box-shadow:none}
+.days input{min-height:36px;padding:0 8px;border-radius:8px;border:1px solid var(--rule-2);background:transparent;font:600 13px var(--f-text);color:var(--ink)}
+.deps{overflow-y:auto;padding:6px;scrollbar-width:thin}
+.dep{display:grid;grid-template-columns:68px minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;padding:12px 12px;border-radius:8px;text-align:left;border-bottom:1px solid var(--hair);transition:background .15s var(--ease)}
+.dep:hover{background:var(--sheet-2)}
+.dep.is-sel{background:rgba(232,38,31,.08);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.dep__t{font:700 26px/1 var(--f-display);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.dep.is-sel .dep__t{color:var(--accent)}
+.dep__r{min-width:0;display:flex;flex-direction:column}
+.dep__r strong{font:700 15.5px var(--f-display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dep__r small{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dep__f{display:flex;flex-direction:column;align-items:flex-end;gap:5px;font-size:12.5px;color:var(--muted);white-space:nowrap}
+.dep__f b{font:700 17px var(--f-display);color:var(--ink);font-variant-numeric:tabular-nums}
+.dep__bar{display:block;width:56px;height:4px;border-radius:4px;background:var(--rule)}
+.dep__bar i{display:block;height:100%;border-radius:4px;background:var(--ink)}
+.dep.is-full .dep__f b,.dep.is-closed .dep__f b{color:var(--accent)}
+.dep.is-full .dep__bar i{background:var(--accent)}
+.dep.is-closed{opacity:.6}
+
+/* venta */
+.sale,.caja{position:relative;min-width:0;padding:22px 26px 26px;background:var(--sheet);border:1.5px solid var(--ink);box-shadow:inset 0 0 0 5px var(--sheet),inset 0 0 0 6px var(--rule-2);border-radius:4px}
+.sale__head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding-bottom:14px;border-bottom:1px solid var(--rule-2);position:relative}
+.sale__head::after{content:"";position:absolute;left:0;bottom:-2px;width:88px;height:3px;background:var(--accent)}
+.sale__k{color:var(--muted);font-weight:600;font-size:14px}
+.sale__k::first-letter{text-transform:uppercase}
+.sale__k b{color:var(--ink);font:700 15px var(--f-display)}
+.sale__head h2{font:700 clamp(26px,2.6vw,36px)/1.05 var(--f-display);letter-spacing:-.03em;margin-top:2px}
+.sale__free{font-size:14px;color:var(--muted);text-align:right}
+.sale__free b{display:block;font:700 30px/1 var(--f-display);color:var(--ink);font-variant-numeric:tabular-nums}
+.sale__cols{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(300px,.95fr);gap:28px;margin-top:18px}
+.lbl{font:700 11.5px var(--f-text);letter-spacing:.1em;text-transform:uppercase;margin:0 0 8px}
+.sale__right .lbl{margin-top:16px}
+
+.dests{display:flex;flex-wrap:wrap;gap:8px}
+.dests button{display:flex;flex-direction:column;align-items:flex-start;min-height:52px;padding:7px 14px;border-radius:10px;box-shadow:inset 0 0 0 1.5px var(--rule-2);text-align:left;transition:background .15s var(--ease),box-shadow .15s var(--ease)}
+.dests button strong{font:700 15.5px var(--f-display)}
+.dests button small{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.dests button:hover{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.dests button.is-on{background:var(--ink);color:var(--sheet);box-shadow:none}
+.dests button.is-on small{color:rgba(246,241,227,.75)}
+
+.qty{display:flex;align-items:center;gap:10px;margin:16px 0 12px}
+.qty>span{font-weight:700;margin-right:6px}
+.qty button{width:40px;height:40px;border-radius:10px;font:700 20px var(--f-display);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.qty button:hover{background:var(--ink);color:var(--sheet)}
+.qty b{min-width:2ch;text-align:center;font:700 24px var(--f-display);font-variant-numeric:tabular-nums}
+
+/* plano del coche */
+.plan{display:inline-flex;flex-direction:column;gap:6px;padding:14px 16px 16px;border-radius:22px 22px 12px 12px;border:1.5px solid var(--ink);background:#fbf8ef}
+.plan__front{align-self:stretch;text-align:center;font:700 10.5px var(--f-text);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);padding-bottom:6px;border-bottom:1px dashed var(--rule-2);margin-bottom:4px}
+.plan__row{display:flex;gap:6px}
+.plan__gap{width:20px}
+.seat{width:40px;height:38px;border-radius:7px 7px 5px 5px;font:700 13px var(--f-text);font-variant-numeric:tabular-nums;background:#fff;box-shadow:inset 0 0 0 1.5px var(--rule-2),inset 0 -4px 0 rgba(28,24,19,.08);transition:background .12s var(--ease),box-shadow .12s var(--ease),transform .12s var(--ease)}
+.seat:hover:not(:disabled){box-shadow:inset 0 0 0 1.5px var(--ink),inset 0 -4px 0 rgba(28,24,19,.12)}
+.seat:active:not(:disabled){transform:scale(.94)}
+.seat.is-on{background:var(--accent);color:#fff;box-shadow:inset 0 -4px 0 rgba(0,0,0,.22)}
+.seat.is-taken{background:repeating-linear-gradient(135deg,#e3dccb 0 4px,#efe8d6 4px 8px);color:rgba(28,24,19,.35);cursor:not-allowed;box-shadow:none}
+.legend{display:flex;align-items:center;gap:6px 12px;margin-top:10px;font-size:12.5px;color:var(--muted)}
+.legend .sw{width:14px;height:14px;border-radius:4px}
+.sw--free{background:#fff;box-shadow:inset 0 0 0 1.5px var(--rule-2)}.sw--on{background:var(--accent)}.sw--taken{background:repeating-linear-gradient(135deg,#e3dccb 0 3px,#efe8d6 3px 6px)}
+
+/* pasajeros, precio y cobro */
+.pax__t{font:700 11.5px var(--f-text);letter-spacing:.1em;text-transform:uppercase}
+.pax__t small{display:block;margin-top:2px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--muted);font-size:13px}
+.pax__row{display:grid;grid-template-columns:40px minmax(0,1.4fr) minmax(0,1fr);gap:8px;align-items:center;margin-top:8px}
+.pax__seat{display:grid;place-items:center;height:40px;border-radius:7px;background:var(--accent);color:#fff;font:700 14px var(--f-text)}
+.pax__row input,.price input,.recv input{min-height:42px;padding:0 12px;border-radius:8px;border:1px solid var(--rule-2);background:#fff;font:500 15px var(--f-text);color:var(--ink);width:100%}
+.pax__row input:focus,.price input:focus,.recv input:focus{outline:0;border-color:var(--ink);box-shadow:0 0 0 3px rgba(232,38,31,.25)}
+.price{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:16px;padding:12px 0;border-top:2px solid var(--ink);border-bottom:1px solid var(--rule)}
+.price span{color:var(--muted);font-weight:600}
+.price b{font:700 30px var(--f-display);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.price--manual{flex-direction:column;align-items:stretch}
+.price--manual input{font:700 22px var(--f-display)}
+.pay{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.pay button{min-height:48px;padding:0 8px;border-radius:10px;font-weight:700;font-size:14px;line-height:1.15;box-shadow:inset 0 0 0 1.5px var(--rule-2)}
+.pay button:hover:not(:disabled){box-shadow:inset 0 0 0 1.5px var(--ink)}
+.pay button.is-on{background:var(--ink);color:var(--sheet);box-shadow:none}
+.pay button:disabled{opacity:.45;cursor:not-allowed}
+.recv{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:10px;margin-top:12px;font-weight:600}
+.recv:has(input[inputmode=numeric][placeholder^="Lo"]){grid-template-columns:auto minmax(0,1fr)}
+.change{font:700 20px var(--f-display);font-variant-numeric:tabular-nums;min-width:6ch;text-align:right}
+.change.is-bad{color:var(--accent)}
+.go{width:100%;min-height:58px;margin-top:18px;border-radius:12px;font-size:17px}
+.kbd{margin-top:8px;text-align:center}
+
+.empty{padding:28px 6px}
+.empty strong{display:block;font:700 19px var(--f-display);letter-spacing:-.015em}
+
+/* caja */
+.caja{display:flex;flex-direction:column;gap:22px;grid-column:1/-1}
+.caja__head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding-bottom:14px;border-bottom:1px solid var(--rule-2)}
+.caja__head h1{font:700 32px var(--f-display);letter-spacing:-.03em}
+.caja .tbl tr.is-void td{color:var(--muted);text-decoration:line-through}
+.caja .tbl tr.is-void td:last-child{text-decoration:none}
+.acts{display:inline-flex;gap:6px}
+.btn--sm{min-height:34px;padding:0 12px;font-size:13px}
+
+/* cobro con QR */
+.qr{text-align:center;max-width:380px}
+.qr h3{font:700 20px var(--f-display)}
+.qr__img{width:260px;height:260px;margin:16px auto;padding:12px;background:#fff;border-radius:12px;box-shadow:inset 0 0 0 1px var(--rule-2)}
+.qr__img svg{width:100%;height:100%}
+.qr__amt{font:800 34px var(--f-display);font-variant-numeric:tabular-nums}
+.qr__st{font-weight:700;margin-top:4px}
+
+/* entrar */
+.bol-entry{min-height:100dvh;display:grid;grid-template-columns:1fr 1fr;background:var(--paper,#ece5d3)}
+.bol-entry__art{display:flex;flex-direction:column;justify-content:center;gap:14px;padding:clamp(28px,6vw,80px);background:#0d0c0b;color:#f3efe6;border-right:2px solid #e8261f}
+.bol-entry__art img{width:180px;height:auto}
+.bol-entry__art h1{font:700 clamp(40px,6vw,72px)/1 'Bricolage Grotesque',sans-serif;letter-spacing:-.035em}
+.bol-entry__art p{max-width:34ch;color:rgba(243,239,230,.72);font-size:17px}
+.bol-entry__form{display:flex;flex-direction:column;justify-content:center;padding:clamp(28px,6vw,80px);max-width:520px}
+.bol-entry__form h2{font:700 28px 'Bricolage Grotesque',sans-serif;letter-spacing:-.025em;margin-bottom:18px}
+.login label{font-weight:700;font-size:13px}
+.login input{min-height:50px;padding:0 14px;border-radius:10px;border:1px solid rgba(28,24,19,.42);background:#fff;font-size:16px}
+.login input:focus{outline:0;border-color:#1c1813;box-shadow:0 0 0 3px rgba(232,38,31,.3)}
+.login__err{color:#b81812;font-weight:600;min-height:1.4em}
+
+@media(max-width:1100px){
+  .sale__cols{grid-template-columns:1fr}
+}
+@media(max-width:860px){
+  .bol .top{flex-wrap:wrap;gap:10px 14px}
+  .tabs2{order:3;margin:0;width:100%}
+  .tabs2 button{flex:1;justify-content:center}
+  .top__st{display:none}
+  .top__me{gap:10px}
+  .top__me>span{display:none}
+  .bol__main{grid-template-columns:1fr;padding:10px}
+  .board{position:static;max-height:none}
+  .deps{max-height:320px}
+  .sale,.caja{padding:18px 14px}
+  .bol-entry{grid-template-columns:1fr}
+  .bol-entry__art{border-right:0;border-bottom:2px solid #e8261f}
+  .plan{max-width:100%;overflow-x:auto}
+  .seat{width:36px}
+}
+
+/* ------------------------------------------------------------ impresión */
+#print-area{display:none}
+@page ticket{size:80mm auto;margin:2mm 3mm}
+@media print{
+  body.is-printing>*:not(#print-area){display:none!important}
+  body.is-printing #print-area{display:block}
+  body:not(.is-printing) .bol .top,body:not(.is-printing) .board,body:not(.is-printing) .sale,body:not(.is-printing) .caja__head button,body:not(.is-printing) .acts,body:not(.is-printing) .toasts{display:none!important}
+  body:not(.is-printing) .bol__main{display:block;padding:0;background:none}
+  body:not(.is-printing) .caja{border:0;box-shadow:none;padding:0}
+}
+.tk{page:ticket;break-after:page;width:72mm;color:#000;background:#fff;font:400 10pt/1.3 'Hanken Grotesk',Arial,sans-serif}
+.tk:last-child{break-after:auto}
+.tk__head{display:flex;align-items:center;gap:3mm;padding-bottom:2mm;border-bottom:.4mm solid #000}
+.tk__logo{width:16mm;height:auto;filter:grayscale(1) contrast(1.4)}
+.tk__head b{display:block;font:700 10.5pt 'Bricolage Grotesque',Arial,sans-serif}
+.tk__head span{font-size:8.5pt;letter-spacing:.12em;text-transform:uppercase}
+.tk__copy{margin-top:2mm;text-align:center;font-weight:800;letter-spacing:.2em;border:.3mm solid #000;padding:.8mm}
+.tk__route{margin-top:2.5mm;font:800 13pt 'Bricolage Grotesque',Arial,sans-serif}
+.tk__grid{display:grid;grid-template-columns:1fr 1fr;gap:1.5mm 3mm;margin-top:2mm}
+.tk__grid dt{font-size:7.5pt;text-transform:uppercase;letter-spacing:.08em}
+.tk__grid dd{font-weight:700;font-size:10.5pt}
+.tk__grid dd::first-letter{text-transform:uppercase}
+.tk__seat{display:flex;justify-content:space-between;align-items:center;margin-top:2.5mm;padding:1.5mm 2.5mm;border:.5mm solid #000;border-radius:1.5mm}
+.tk__seat span{font-size:8.5pt;text-transform:uppercase;letter-spacing:.12em;font-weight:700}
+.tk__seat b{font:800 22pt/1 'Bricolage Grotesque',Arial,sans-serif}
+.tk__pax{margin-top:2mm;font-weight:600}
+.tk__price{margin-top:1.5mm;font-weight:700}
+.tk__code{display:grid;grid-template-columns:24mm 1fr;gap:3mm;align-items:center;margin-top:3mm;padding-top:2.5mm;border-top:.3mm dashed #000}
+.tk__qr svg{display:block;width:24mm;height:24mm}
+.tk__code span{display:block;font-size:7.5pt;text-transform:uppercase;letter-spacing:.1em}
+.tk__code b{display:block;font:700 12pt ui-monospace,Consolas,monospace;letter-spacing:.04em}
+.tk__code small{font-size:7.5pt}
+.tk__foot{margin-top:2.5mm;padding-top:1.5mm;border-top:.3mm solid #000;font-size:7.5pt;line-height:1.35}

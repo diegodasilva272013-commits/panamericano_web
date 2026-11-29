@@ -5,6 +5,7 @@ import { routeName } from "./trips.js";
 import { openBooking } from "./detail.js";
 import { inicio, reservas, salidas, pasajeros } from "./views-ops.js";
 import { cobros, gastos, finanzas } from "./views-money.js";
+import { vendedores, cupos } from "./views-bol.js";
 import { mapa } from "./flota/view-live.js";
 import { viajes } from "./flota/view-trips.js";
 import { alertas } from "./flota/view-alerts.js";
@@ -24,6 +25,8 @@ const VIEWS = [
   { id: "cobros", label: "Cobros", icon: "coin", group: "Dinero", render: cobros, badge: "porcobrar" },
   { id: "gastos", label: "Gastos", icon: "receipt", group: "Dinero", render: gastos },
   { id: "finanzas", label: "Finanzas", icon: "chart", group: "Dinero", render: finanzas },
+  { id: "vendedores", label: "Vendedores", icon: "users", group: "Boletería", render: vendedores },
+  { id: "cupos", label: "Cupos externos", icon: "reservas", group: "Boletería", render: cupos },
   { id: "mapa", label: "Mapa en vivo", icon: "mapa", group: "Flota", render: mapa },
   { id: "viajes", label: "Viajes", icon: "ruta", group: "Flota", render: viajes },
   { id: "alertas", label: "Alertas", icon: "campana", group: "Flota", render: alertas, badge: "alertas" },

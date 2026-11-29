@@ -1,5 +1,5 @@
 import { h, icon, chip, kpi, table, input, drawer, download, barChart, put, STATUS_TONE, PAY_TONE } from "./kit.js";
-import { money, todayJ, addDays, monthStart, monthEnd, fmtDay, fmtDayLong, cashIn, spend, sold, pending, monthly, passengers, toCsv, STATUS, PAY, iso } from "./model.js";
+import { money, todayJ, addDays, monthStart, monthEnd, fmtDay, fmtDayLong, cashIn, spend, sold, pending, monthly, passengers, toCsv, STATUS, PAY, SOURCE, iso } from "./model.js";
 import { tripsOn, routeName } from "./trips.js";
 import { openBooking } from "./detail.js";
 import { fleet, openAlerts } from "./flota/store.js";
@@ -105,7 +105,7 @@ export function reservas(ctx, pre = {}) {
     shown = filtered();
     const page = shown.slice(0, RS.limit);
     put(list, table({ label: "Reservas", empty: RS.q ? "Ninguna reserva coincide con esa búsqueda." : "No hay reservas con esos filtros.", onRow: (b) => ctx.open(b.code), rows: page, cols: [
-      { h: "Reserva", c: (b) => h("span", {}, h("strong", { class: "mono" }, b.code), h("small", { class: "sub block" }, b.rows[0].source === "web" ? "web" : "boletería")) },
+      { h: "Reserva", c: (b) => h("span", {}, h("strong", { class: "mono" }, b.code), h("small", { class: "sub block" }, SOURCE(b.rows[0]))) },
       { h: "Viaje", c: (b) => h("span", {}, h("strong", {}, `${fmtDay(b.date)} ${b.time}`), h("small", { class: "sub block" }, `${b.from} → ${b.to}`)) },
       { h: "Pasajeros", c: (b) => h("span", {}, b.names[0] + (b.names.length > 1 ? ` +${b.names.length - 1}` : ""), h("small", { class: "sub block" }, `Asiento${b.seats.length > 1 ? "s" : ""} ${b.seats.join(", ")}`)) },
       { h: "Total", num: true, c: (b) => (b.status === "cancelada" ? "—" : b.total ? money(b.total) : "—") },

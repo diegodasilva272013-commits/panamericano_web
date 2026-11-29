@@ -5,7 +5,7 @@ export { h, icon };
 
 export const chip = (text, tone = "") => h("span", { class: "chip" + (tone ? " chip--" + tone : "") }, text);
 export const STATUS_TONE = { pendiente: "warn", confirmada: "ok", cancelada: "off" };
-export const PAY_TONE = { sin_cobrar: "bad", parcial: "warn", pagada: "ok", de_mas: "warn", a_devolver: "bad", sin_tarifa: "off", sin_movimiento: "off" };
+export const PAY_TONE = { sin_cobrar: "bad", parcial: "warn", pagada: "ok", de_mas: "warn", a_devolver: "bad", sin_tarifa: "off", sin_movimiento: "off", cupo: "off" };
 
 export function kpi({ label, value, sub, tone, go }) {
   const body = [h("span", { class: "kpi__l" }, label), h("strong", { class: "kpi__v" }, value), sub != null && h("span", { class: "kpi__s" }, sub)];

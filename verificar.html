@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Verificar boleto · Panamericano</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0b0b0a" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+  <link rel="stylesheet" href="/src/verificar/verificar.css" />
+</head>
+<body>
+  <header class="vt-top"><a href="/"><img src="/img/logo-panamericano-sm.webp" alt="Panamericano de Jujuy S.A." /></a><span>Verificar boleto</span></header>
+  <main class="vt">
+    <form class="vt-form" id="f">
+      <label for="c">Código del boleto</label>
+      <div class="vt-row"><input id="c" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH-JKMN" maxlength="16" /><button type="submit">Verificar</button></div>
+    </form>
+    <section id="out" class="vt-out" aria-live="polite"></section>
+  </main>
+  <script type="module" src="/src/verificar/main.js"></script>
+</body>
+</html>

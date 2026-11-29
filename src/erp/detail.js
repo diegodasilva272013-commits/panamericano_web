@@ -31,7 +31,7 @@ export function openBooking(ctx, code, opts = {}) {
     const money$ = (label, v, cls) => h("div", { class: "sum__i" + (cls ? " " + cls : "") }, h("span", {}, label), h("strong", {}, money(v)));
 
     const status = h("section", { class: "dsec" },
-      h("div", { class: "dsec__row" }, chip(STATUS[b.status], STATUS_TONE[b.status]), chip(PAY[b.pay], PAY_TONE[b.pay]), b.rows[0].source === "web" ? chip("Pedida por la web") : chip("Cargada en boletería"),
+      h("div", { class: "dsec__row" }, chip(STATUS[b.status], STATUS_TONE[b.status]), chip(PAY[b.pay], PAY_TONE[b.pay]), chip(b.rows[0].source === "web" ? "Pedida por la web" : b.rows[0].source === "externo" ? `Cupo para ${b.rows[0].boleteria || "plataforma externa"}` : b.rows[0].source === "boleteria" ? `Vendida en boletería ${b.rows[0].boleteria || ""}`.trim() : "Cargada a mano"),
         b.status === "pendiente" && b.rows[0].hold_expires_at && chip(`Espera el pago hasta las ${new Date(b.rows[0].hold_expires_at).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Argentina/Jujuy" })}`, "warn")),
       h("div", { class: "dsec__acts" },
         b.status === "pendiente" && h("button", { type: "button", class: "btn btn--sm", disabled: busy, onclick: () => act(() => setStatus(b.code, "confirmada"), "Reserva confirmada.") }, icon("check", 16), "Confirmar"),
