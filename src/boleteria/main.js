@@ -5,7 +5,7 @@ import { SUPABASE } from "../scripts/config.js";
 import { mergeContent } from "../scripts/data.js";
 import { DEFAULT_CONTENT } from "../content/defaults.js";
 import { h, icon, toast, confirmBox } from "../admin/ui.js";
-import { departures, departed, minutes, busFor, seatList, freeIn, bestSeats, fareOf, money, short, docPretty } from "./model.js";
+import { departures, departed, busFor, seatList, freeIn, bestSeats, fareOf, ticketTimes, money, short, docPretty } from "./model.js";
 import { printTickets, qrSvg } from "./ticket.js";
 
 const STAFF_DOMAIN = "boleteria.panamericano.app";
@@ -44,7 +44,7 @@ const S = { me: null, content: null, boleteria: "", date: todayJ(), deps: [], in
 let draft = null;
 const newDraft = (dep) => {
   const lastDest = dep.dests.at(-1);
-  return { key: dep.key, to: lastDest.idx, n: 1, seats: [], manual: false, people: [], price: "", method: "efectivo", received: "", ref: "" };
+  return { key: dep.key, to: lastDest.idx, n: 1, seats: [], manual: false, people: [], method: "efectivo", received: "", ref: "" };
 };
 
 // ---------------------------------------------------------------- entrar
@@ -164,11 +164,21 @@ function renderList() {
     const info = S.info.get(d.key), free = freeCount(d), closed = info?.closed;
     const pct = free == null ? 0 : Math.round(((total - free) / total) * 100);
     return h("button", { type: "button", role: "listitem", class: "dep" + (S.sel === d.key ? " is-sel" : "") + (closed ? " is-closed" : "") + (free === 0 ? " is-full" : ""), onclick: () => selectDep(d.key) },
-      h("span", { class: "dep__t" }, d.time),
-      h("span", { class: "dep__r" }, h("strong", {}, `${short(d.route.from)} → ${short(d.route.to)}`), h("small", {}, d.idx > 0 ? `Pasa por ${short(d.stops[d.idx])} · sale de ${short(d.route.from)} a las ${d.time}` : d.route.via || "")),
+      h("span", { class: "dep__t" }, d.board ? d.board.time : d.time),
+      h("span", { class: "dep__r" }, h("strong", {}, `Hacia ${short(d.route.to)}`), h("small", {}, depLine(d))),
       h("span", { class: "dep__f" }, closed ? h("b", {}, "Cerrada") : free == null ? "…" : h("span", {}, h("b", {}, String(free)), free === 1 ? " libre" : " libres"),
         h("i", { class: "dep__bar", "aria-hidden": "true" }, h("i", { style: `width:${pct}%` }))));
   }));
+}
+
+// "Sale de Jujuy 10:45 · llega a La Quiaca 16:05" con lo publicado en el panel; si falta el horario de paso, se dice.
+function depLine(d) {
+  const end = d.dests.at(-1), parts = [];
+  if (d.idx > 0) parts.push(`Sale de ${short(d.route.from)} ${d.time}${d.date !== S.date ? " (día anterior)" : ""}`);
+  else parts.push(`Sale de ${short(d.route.from)}`);
+  if (d.idx > 0 && !d.board) parts.push("sin horario de paso cargado");
+  if (end?.arrive) parts.push(`llega a ${short(end.name)} ${end.arrive.time}`);
+  return parts.join(" · ");
 }
 
 function renderSale() {
@@ -179,13 +189,15 @@ function renderSale() {
   const a = dep.idx, b = draft.to;
   if (!draft.manual) draft.seats = bestSeats(bus, info.taken, a, b, draft.n);
   const fare = fareOf(dep.route, a, b);
-  const unit = fare ?? (Number(String(draft.price).replace(/\./g, "").replace(",", ".")) || 0);
-  const total = unit * draft.seats.length;
+  const total = (fare || 0) * draft.seats.length;
   const free = seatList(bus).filter((s) => freeIn(info.taken, s, a, b)).length;
 
   const head = h("header", { class: "sale__head" },
-    h("div", {}, h("p", { class: "sale__k" }, `${dayLabel(dep.date)} · ${dep.idx > 0 ? "pasa por " + short(dep.stops[dep.idx]) : "sale"} `, h("b", {}, dep.time)),
-      h("h2", {}, `${short(dep.route.from)} → ${short(dep.route.to)}`)),
+    h("div", {}, h("p", { class: "sale__k" }, `${dayLabel(S.date)} · ${dep.idx > 0 ? "pasa por " + short(dep.stops[dep.idx]) : "sale de " + short(dep.route.from)} `,
+        h("b", {}, dep.board ? dep.board.time : dep.time), dep.idx > 0 && !dep.board ? " (sin horario de paso cargado: es la salida del origen)" : ""),
+      h("h2", {}, `${short(dep.stops[dep.idx])} → ${short(dep.stops[b])}`),
+      h("p", { class: "sale__route" }, `Coche ${short(dep.route.from)} → ${short(dep.route.to)}`, dep.idx > 0 ? ` · salió ${dep.time}${dep.date !== S.date ? " del día anterior" : ""}` : "",
+        dep.dests.find((x) => x.idx === b)?.arrive ? h("span", {}, ` · llega a ${short(dep.stops[b])} `, h("b", {}, dep.dests.find((x) => x.idx === b).arrive.time)) : "")),
     h("p", { class: "sale__free" }, h("b", {}, String(free)), ` libres hasta ${short(dep.stops[b])}`));
   if (info.closed) { els.sale.replaceChildren(head, h("div", { class: "empty" }, h("strong", {}, "Esta salida está cerrada."), h("p", { class: "hint" }, "La cerró la administración (coche fuera de servicio, feriado o cupo cerrado)."))); return; }
 
@@ -193,7 +205,7 @@ function renderSale() {
   const dests = h("div", { class: "dests", role: "radiogroup", "aria-label": "Destino" }, ...dep.dests.map((d) => {
     const f = fareOf(dep.route, a, d.idx);
     return h("button", { type: "button", role: "radio", "aria-checked": String(d.idx === b), class: d.idx === b ? "is-on" : "", onclick: () => { draft.to = d.idx; draft.manual = false; renderSale(); } },
-      h("strong", {}, short(d.name)), h("small", {}, f != null ? money(f) : "sin tarifa"));
+      h("strong", {}, short(d.name)), h("small", {}, [d.arrive ? `llega ${d.arrive.time}` : "", f != null ? money(f) : "sin tarifa publicada"].filter(Boolean).join(" · ")));
   }));
 
   // cantidad
@@ -220,8 +232,8 @@ function renderSale() {
   // precio
   const price = fare != null
     ? h("p", { class: "price" }, h("span", {}, `${money(fare)} × ${draft.seats.length}`), h("b", {}, money(total)))
-    : h("label", { class: "price price--manual" }, h("span", {}, "Este tramo no tiene tarifa: precio por asiento"),
-        h("input", { inputmode: "numeric", placeholder: "$", value: draft.price, oninput: (e) => { draft.price = e.target.value.replace(/[^\d.,]/g, ""); e.target.value = draft.price; updTotal(); } }));
+    : h("div", { class: "price price--none", role: "note" }, h("strong", {}, "Este tramo no tiene tarifa publicada."),
+        h("span", {}, "Se carga en el panel de la web: Horarios → el servicio → Tarifas por parada. Apenas se publica, aparece acá."));
 
   // cobro
   const methods = [["efectivo", "Efectivo"], ["mp_qr", "QR Mercado Pago"], ["mp_local", "Mercado Pago del local"]];
@@ -236,8 +248,8 @@ function renderSale() {
       : h("p", { class: "hint" }, "Se muestra un QR en pantalla: el pasajero paga con su celular y el boleto se imprime solo cuando el pago entra.");
   const go = h("button", { type: "submit", class: "btn btn--primary go" });
   function updTotal() {
-    const u = fare ?? (Number(String(draft.price).replace(/\./g, "").replace(",", ".")) || 0), tot = u * draft.seats.length;
-    setText(go, !draft.seats.length ? "Elegí los asientos" : tot > 0 ? `Cobrar ${money(tot)} e imprimir` : "Escribí el precio del pasaje");
+    const tot = (fare || 0) * draft.seats.length;
+    setText(go, !draft.seats.length ? "Elegí los asientos" : fare == null ? "Falta la tarifa de este tramo" : `Cobrar ${money(tot)} e imprimir`);
     const r = Number(draft.received) || 0;
     setText(change, r ? (r >= tot ? money(r - tot) : "falta " + money(tot - r)) : "—");
     change.classList.toggle("is-bad", r > 0 && r < tot);
@@ -260,14 +272,14 @@ async function sell(dep) {
   if (busy || !draft.seats.length) return;
   const fare = fareOf(dep.route, dep.idx, draft.to);
   if (draft.method === "mp_local" && !draft.ref) { toast("Escribí el número de operación de Mercado Pago.", "err"); return; }
-  if (fare == null && !(Number(String(draft.price).replace(/\./g, "").replace(",", ".")) > 0)) { toast("Escribí el precio del pasaje.", "err"); return; }
+  if (fare == null) { toast("Este tramo no tiene tarifa publicada en el panel.", "err"); return; }
   busy = true;
   const go = els.sale.querySelector(".go"); go.disabled = true; setText(go, "Procesando…");
   try {
     const r = await rpc("bol_sell", {
       p_route: dep.routeId, p_date: dep.date, p_time: dep.time, p_from: dep.idx, p_to: draft.to, p_seats: draft.seats,
       p_people: draft.people.map((p) => ({ name: p.name.trim(), doc: p.doc.trim() })),
-      p_price: fare == null ? Number(String(draft.price).replace(/\./g, "").replace(",", ".")) : null,
+      p_price: null,
       p_method: draft.method, p_ref: draft.ref || "", p_boleteria: S.me.admin ? S.boleteria : null,
     });
     if (r.pending) await qrFlow(dep, r);
@@ -281,10 +293,13 @@ async function sell(dep) {
 async function done(dep, tickets) {
   const seats = tickets.map((t) => t.seat).join(", ");
   toast(`Listo: ${tickets.length === 1 ? "asiento " + seats : "asientos " + seats}. Imprimiendo…`, "ok", 5000);
-  await printTickets(tickets, { routeName: `${short(dep.route.from)} → ${short(dep.route.to)}`, seller: S.me.name });
+  await printTickets(tickets, { routeName: `Coche ${short(dep.route.from)} → ${short(dep.route.to)}`, seller: S.me.name, timesOf });
   draft = newDraft(dep);
   await loadDeps(true);
 }
+
+// horas de un boleto (sube / llega) según lo publicado en el panel
+const timesOf = (t) => ticketTimes((S.content.routes || []).find((r) => r.id === t.route), String(t.date).slice(0, 10), t.time, t.from, t.to);
 
 // QR de Mercado Pago de esta venta: se muestra, se espera el pago (lo confirma el aviso de Mercado Pago) y se imprime.
 async function qrFlow(dep, sale) {
@@ -338,7 +353,7 @@ async function loadCaja() {
     h("td", {}, t.name !== "Pasajero" ? t.name : "—", t.doc ? h("small", { class: "sub block" }, "DNI " + docPretty(t.doc)) : null),
     h("td", { class: "num" }, money(t.price)), h("td", {}, t.method === "efectivo" ? "Efectivo" : "Mercado Pago"),
     h("td", {}, t.voided ? h("span", { class: "chip chip--bad", title: t.void_reason }, "Anulado") : h("span", { class: "acts" },
-      h("button", { type: "button", class: "btn btn--ghost btn--sm", onclick: async () => { try { const x = await rpc("bol_reprint", { p_ticket: t.code }); await printTickets([x], { reprint: true, seller: S.me.name }); } catch (e) { toast(why(e), "err"); } } }, "Reimprimir"),
+      h("button", { type: "button", class: "btn btn--ghost btn--sm", onclick: async () => { try { const x = await rpc("bol_reprint", { p_ticket: t.code }); await printTickets([x], { reprint: true, seller: S.me.name, timesOf }); } catch (e) { toast(why(e), "err"); } } }, "Reimprimir"),
       h("button", { type: "button", class: "btn btn--ghost btn--sm", onclick: () => voidTicket(t) }, "Anular"))));
   els.caja.replaceChildren(
     h("header", { class: "caja__head" }, h("div", {}, h("h1", {}, "Caja del día"), h("p", { class: "hint" }, `${dayLabel(d.date)} · ${d.boleteria}`)),

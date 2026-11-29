@@ -176,8 +176,9 @@ Qué ve el público: solo los viajes en curso y los que salen en las próximas 3
 ## Boletería (`/boleteria`), boletos con código y cupos externos
 
 - **Vendedores:** cada vendedor entra en `/boleteria` con su usuario y contraseña y vende los pasajes que suben en su boletería. Los usuarios se crean en ERP → Boletería → Vendedores.
-- **Venta:** a la izquierda están las salidas del día con los asientos libres; a la derecha, el plano del coche, el destino, el pasajero (nombre y DNI opcionales) y el cobro. El sistema propone los mejores asientos libres y se cobra con Enter.
-- **Cobro:** en efectivo (calcula el vuelto), con QR de Mercado Pago de esa venta (se confirma solo) o con el Mercado Pago de siempre del local (se anota el número de operación). Si el tramo no tiene tarifa cargada, el vendedor escribe el precio y queda registrado.
+- **Venta:** a la izquierda están las salidas del día que pasan por esa boletería, en los dos sentidos, con la hora en que pasa cada coche y los asientos libres. A la derecha, el plano del coche, el destino con su hora de llegada, el pasajero (nombre y DNI opcionales) y el cobro. El sistema propone los mejores asientos libres y se cobra con Enter.
+- **Todo sale del panel:** el precio es la tarifa publicada (Horarios → el servicio → Tarifas por parada) y las horas de paso y llegada salen de "Horario de paso por parada" (minutos desde la salida). Lo que se edita y publica ahí es lo que usa la boletería. Un tramo sin tarifa publicada no se vende.
+- **Cobro:** en efectivo (calcula el vuelto), con QR de Mercado Pago de esa venta (se confirma solo) o con el Mercado Pago de siempre del local (se anota el número de operación).
 - **Boleto impreso** (térmica de 80 mm): uno por asiento, con código al azar firmado por la base y un QR que lleva a `/verificar`. Un código inventado o un boleto con datos cambiados no pasa la verificación.
 - **Caja del día:** efectivo y Mercado Pago, boletos emitidos, reimpresión y anulación con motivo (libera el asiento y descuenta de la caja).
 - **Cupos externos** (ERP → Boletería → Cupos externos): se apartan asientos de una salida para una plataforma que vende afuera y se devuelven los que no vendió.
@@ -187,4 +188,5 @@ Cómo se activa:
 
 1. En Supabase → SQL Editor ejecutar `supabase/boleteria.sql` (después de `pagos.sql`).
 2. En Vercel cargar `SUPABASE_SERVICE_ROLE_KEY` (la clave de servicio **nueva**). Hace falta para crear usuarios de vendedores y para los pagos online.
-3. Para el QR de Mercado Pago en el mostrador y para cobrar en la web: ver `docs/guia-mercadopago-para-el-dueno.md`.
+3. En el panel, en cada servicio: cargar **Tarifas por parada** y **Horario de paso por parada**, y publicar.
+4. Para el QR de Mercado Pago en el mostrador y para cobrar en la web: ver `docs/guia-mercadopago-para-el-dueno.md`.

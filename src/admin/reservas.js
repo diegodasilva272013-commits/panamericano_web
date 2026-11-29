@@ -98,11 +98,29 @@ export function routeBookingFields(r, draft, dirty) {
   };
   const det = h("details", { class: "adv" }, h("summary", {}, "Tarifas por parada"), fares);
   det.addEventListener("toggle", () => { if (det.open) draw(); });
+  // horario de paso: minutos desde la salida hasta cada parada (con esto la boletería y el boleto dicen a qué hora pasa y llega)
+  const mins = h("div", { class: "fares" });
+  const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  const drawMins = () => {
+    r.minutes = r.minutes || {};
+    const first = (r.times || [])[0], base = first ? +first.slice(0, 2) * 60 + +first.slice(3) : null;
+    mins.replaceChildren(h("p", { class: "hint" }, `Minutos desde que sale de ${r.from || "el origen"} hasta que pasa por cada parada. La última es la llegada.${first ? ` Al lado se ve el ejemplo con la salida de las ${first}.` : ""}`),
+      ...(r.stops || []).map((p) => {
+        const ex = h("small", { class: "hint" });
+        const show = () => { const v = r.minutes[p]; ex.textContent = v != null && base != null ? `pasa ${hhmm(base + v)}${base + v >= 1440 ? " (día siguiente)" : ""}` : ""; };
+        const inp = h("input", { type: "number", min: 0, max: 2880, step: 5, inputmode: "numeric", value: r.minutes[p] ?? "", placeholder: "—", "aria-label": `Minutos hasta ${p}` });
+        inp.addEventListener("input", () => { const n = inp.value === "" ? null : Math.max(0, Math.min(2880, Math.round(+inp.value))); if (n == null || Number.isNaN(n)) delete r.minutes[p]; else r.minutes[p] = n; show(); dirty(); });
+        show();
+        return h("label", { class: "fares__row" }, h("span", {}, p), h("span", { class: "fares__in" }, inp, "min"), ex);
+      }));
+  };
+  const detMins = h("details", { class: "adv" }, h("summary", {}, "Horario de paso por parada"), mins);
+  detMins.addEventListener("toggle", () => { if (detMins.open) drawMins(); });
   return h("div", { class: "stack stack--tight" },
     h("div", { class: "grid2" },
       h("div", { class: "field" }, h("div", { class: "field__lab" }, h("label", {}, "Coche de este servicio")), sel),
       h("div", { class: "field" }, h("div", { class: "field__lab" }, h("label", {}, "Reservas")), check({ label: "Se puede reservar por la web", value: r.bookable !== false, onChange: (v) => { if (v) delete r.bookable; else r.bookable = false; dirty(); } }))),
-    det);
+    det, detMins);
 }
 
 /* ============ pantalla de Reservas (datos vivos) ============ */

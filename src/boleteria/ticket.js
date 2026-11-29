@@ -10,15 +10,18 @@ export const verifyUrl = (code) => `${location.origin}/verificar?c=${encodeURICo
 const fDate = (iso) => new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(String(iso).slice(0, 10) + "T12:00:00Z"));
 const fStamp = (ts) => new Intl.DateTimeFormat("es-AR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(ts));
 
-export function ticketHtml(t, { routeName = "", seller = "", reprint = false } = {}) {
+export function ticketHtml(t, { routeName = "", seller = "", reprint = false, timesOf = null } = {}) {
   const who = t.name && t.name !== "Pasajero" ? esc(t.name) : "";
+  // horas publicadas en el panel: cuándo pasa por donde sube y cuándo llega. Si no están cargadas, se imprime la salida del origen.
+  const tm = timesOf ? timesOf(t) : {}, day = tm.board?.date || t.date;
   return `<article class="tk">
     <header class="tk__head"><img src="/img/logo-panamericano-sm.webp" alt="" class="tk__logo"><div><b>Panamericano de Jujuy S.A.</b><span>Boleto de pasaje</span></div></header>
     ${reprint ? `<p class="tk__copy">REIMPRESIÓN</p>` : ""}
     <p class="tk__route">${esc(routeName || `${short(t.from)} → ${short(t.to)}`)}</p>
     <dl class="tk__grid">
       <div><dt>Sube en</dt><dd>${esc(short(t.from))}</dd></div><div><dt>Baja en</dt><dd>${esc(short(t.to))}</dd></div>
-      <div><dt>Fecha</dt><dd>${esc(fDate(t.date))}</dd></div><div><dt>Sale</dt><dd>${esc(t.time)} h</dd></div>
+      <div><dt>Fecha</dt><dd>${esc(fDate(day))}</dd></div><div><dt>${tm.origin ? "Sale" : tm.board ? "Pasa" : "Sale del origen"}</dt><dd>${esc(tm.board ? tm.board.time : t.time)} h</dd></div>
+      ${tm.arrive ? `<div><dt>Llega</dt><dd>${esc(tm.arrive.time)} h${tm.arrive.date !== day ? " (día sig.)" : ""}</dd></div>` : ""}
     </dl>
     <div class="tk__seat"><span>Asiento</span><b>${esc(t.seat)}</b></div>
     ${who || t.doc ? `<p class="tk__pax">${who}${who && t.doc ? "<br>" : ""}${t.doc ? "DNI " + esc(docPretty(t.doc)) : ""}</p>` : ""}

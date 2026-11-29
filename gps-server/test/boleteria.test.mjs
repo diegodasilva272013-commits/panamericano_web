@@ -66,12 +66,26 @@ test("el mismo asiento se comparte por tramos entre boleterías y con la web, si
   await assert.rejects(rpc(db, "anon")("book_seats", fix({ p_route: "jj-lq", p_date: DAY, p_time: "10:00", p_from: 0, p_to: 1, p_seats: ["1"], p_people: [{ name: "Ana Web", doc: "12345678" }], p_phone: "3884000000", p_email: "" })), err(/SEAT_TAKEN:1/));
 });
 
-test("tramo sin tarifa: pide el precio y lo registra como cargado en boletería", async () => {
-  await assert.rejects(sell(JUJUY, { p_from: 0, p_to: 1, p_seats: ["7"] }), err(/PRECIO:/));
-  const r = await sell(JUJUY, { p_from: 0, p_to: 1, p_seats: ["7"], p_price: 2500 });
-  assert.equal(r.manual_price, true); assert.equal(r.total, 2500);
-  const n = (await db.query(`select note from reservations where code = $1`, [r.code])).rows[0].note;
-  assert.match(n, /Precio cargado en boletería por Ana/);
+test("el precio sale solo de la tarifa publicada en el panel: un tramo sin tarifa no se vende, ni escribiendo un precio", async () => {
+  await assert.rejects(sell(JUJUY, { p_from: 0, p_to: 1, p_seats: ["7"] }), err(/PRECIO:Este tramo no tiene tarifa publicada/));
+  await assert.rejects(sell(JUJUY, { p_from: 0, p_to: 1, p_seats: ["7"], p_price: 2500 }), err(/PRECIO:/));
+  const r = await sell(JUJUY, { p_from: 0, p_to: 2, p_seats: ["7"], p_price: 1 }); // un precio mandado desde afuera se ignora
+  assert.equal(r.total, 5000);
+});
+
+test("en una parada intermedia se vende hasta que el coche pasa, según el horario de paso publicado en el panel", async (t) => {
+  const now = new Date(Date.now() - 3 * 3600e3), hh = now.getUTCHours();
+  if (hh < 4) return t.skip("cerca de medianoche en Jujuy");
+  const past = `${String(hh - 3).padStart(2, "0")}:00`; // salió del origen hace 3 o 4 horas
+  const data = { ...CONTENT, routes: [...CONTENT.routes,
+    { id: "ya-paso", from: "San Salvador de Jujuy", to: "Humahuaca", stops: ["Tilcara", "Humahuaca"], times: [past], fares: { Tilcara: 5000, Humahuaca: 9000 }, minutes: { Tilcara: 60, Humahuaca: 120 } },
+    { id: "por-pasar", from: "San Salvador de Jujuy", to: "Humahuaca", stops: ["Tilcara", "Humahuaca"], times: [past], fares: { Tilcara: 5000, Humahuaca: 9000 }, minutes: { Tilcara: 300, Humahuaca: 360 } }] };
+  await db.query(`update site_content set data = $1 where id = 'main'`, [JSON.stringify(data)]);
+  const today = jujuyToday();
+  await assert.rejects(rpc(db, "authenticated", TILCARA)("bol_sell", fix({ p_route: "ya-paso", p_date: today, p_time: past, p_from: 1, p_to: 2, p_seats: ["3"], p_people: [], p_method: "efectivo", p_ref: "" })), err(/ya pasó por esa parada/));
+  const r = await rpc(db, "authenticated", TILCARA)("bol_sell", fix({ p_route: "por-pasar", p_date: today, p_time: past, p_from: 1, p_to: 2, p_seats: ["3"], p_people: [], p_method: "efectivo", p_ref: "" }));
+  assert.equal(r.total, 4000);
+  await db.query(`update site_content set data = $1 where id = 'main'`, [JSON.stringify(CONTENT)]);
 });
 
 test("Mercado Pago del local: exige número de operación y queda registrado", async () => {
@@ -122,8 +136,8 @@ test("anular: libera el asiento, devuelve en la caja y el boleto deja de ser vá
   assert.ok(!(await taken()).some((s) => s.seat === "20"), "el asiento vuelve a la venta");
   const day = await call(JUJUY, "bol_day", { p_date: null, p_boleteria: null });
   assert.equal(day.boleteria, "San Salvador de Jujuy");
-  // efectivo: 10000 + 2500 + 5000 (20) - 5000 (anulado) + 5000 (14) = 17500
-  assert.equal(+day.cash.efectivo, 17500);
+  // efectivo: 10000 + 5000 (7) + 5000 (20) - 5000 (anulado) + 5000 (14) = 20000
+  assert.equal(+day.cash.efectivo, 20000);
   assert.equal(+day.cash.mercadopago, 10000);
   assert.ok(day.tickets.some((t) => t.code === code && t.voided));
 });
@@ -133,10 +147,10 @@ test("cupo para una plataforma externa: aparta 10 asientos en todos los canales 
   const q = await call(ADMIN, "quota_assign", { p_route: "jj-lq", p_date: DAY, p_time: "10:00", p_platform: "Plataforma X", p_count: 10, p_seats: null, p_note: "" });
   assert.equal(q.seats.length, 10);
   assert.deepEqual(q.seats.slice(0, 3), ["44", "43", "42"], "se toman desde el fondo del coche");
-  await assert.rejects(sell(JUJUY, { p_from: 0, p_to: 1, p_seats: ["44"], p_price: 2000 }), err(/SEAT_TAKEN:44/));
+  await assert.rejects(sell(JUJUY, { p_from: 0, p_to: 2, p_seats: ["44"] }), err(/SEAT_TAKEN:44/));
   const rel = await call(ADMIN, "quota_release", { p_code: q.code, p_seats: ["44", "43", "42"] });
   assert.equal(rel.released, 3);
-  const r = await sell(JUJUY, { p_from: 0, p_to: 1, p_seats: ["44"], p_price: 2000 });
+  const r = await sell(JUJUY, { p_from: 0, p_to: 2, p_seats: ["44"] });
   assert.equal(r.tickets.length, 1);
   // con asientos elegidos: todos o ninguno
   await assert.rejects(call(ADMIN, "quota_assign", { p_route: "jj-lq", p_date: DAY, p_time: "10:00", p_platform: "Otra", p_count: 2, p_seats: ["30", "1"], p_note: "" }), err(/SEAT_TAKEN:1/));

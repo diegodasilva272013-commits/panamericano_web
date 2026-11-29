@@ -17,23 +17,55 @@ export function runsOn(txt, iso) {
   return named.length ? named.includes(DOW[d]) : true;
 }
 
-// Salidas que suben pasajeros en esta boletería ese día. `idx` es la parada donde sube (0 = origen del servicio).
+// Horario publicado en el panel: minutos desde la salida del origen hasta cada parada (Horarios → Horario de paso por parada).
+// Devuelve null si esa parada todavía no tiene horario cargado: nunca se inventa una hora.
+export const minutes = (hm) => { const [h, m] = String(hm).split(":").map(Number); return h * 60 + m; };
+export const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(((m % 60) + 60) % 60).padStart(2, "0")}`;
+const addDaysIso = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+export function offsetAt(route, i) {
+  if (i === 0) return 0;
+  const v = route.minutes?.[stopsOf(route)[i]];
+  return v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null;
+}
+// Hora y día en que el coche pasa por la parada i, para una salida del origen (fecha y hora).
+export function passAt(route, originIso, originTime, i) {
+  const off = offsetAt(route, i);
+  if (off == null) return null;
+  const abs = minutes(originTime) + off;
+  return { date: addDaysIso(originIso, Math.floor(abs / 1440)), time: hhmm(abs % 1440), min: abs % 1440 };
+}
+
+// Salidas que suben pasajeros en esta boletería ese día, en los dos sentidos de cada servicio.
+// Un coche que sale de noche puede pasar por la parada después de medianoche: por eso se miran también las salidas del día anterior.
+// `date` y `time` son los del origen (así se guarda la venta); `board` es cuándo pasa por esta boletería.
 export function departures(routes, boleteria, iso) {
   const out = [];
   for (const r of routes || []) {
     const st = stopsOf(r), idx = st.findIndex((s, i) => i < st.length - 1 && samePlace(s, boleteria));
     if (idx < 0) continue;
-    for (const t of r.times || []) {
-      if (r.days?.[t] && !runsOn(r.days[t], iso)) continue;
-      out.push({ key: `${r.id}|${iso}|${t}`, route: r, routeId: r.id, date: iso, time: t, idx, stops: st, dests: st.slice(idx + 1).map((name, k) => ({ name, idx: idx + 1 + k })) });
+    for (const od of [addDaysIso(iso, -1), iso]) {
+      for (const t of r.times || []) {
+        if (r.days?.[t] && !runsOn(r.days[t], od)) continue;
+        const board = passAt(r, od, t, idx);
+        if (board ? board.date !== iso : od !== iso) continue; // sin horario de paso cargado: se muestra el día que sale del origen
+        const dests = st.slice(idx + 1).map((name, k) => ({ name, idx: idx + 1 + k, arrive: passAt(r, od, t, idx + 1 + k) }));
+        out.push({ key: `${r.id}|${od}|${t}`, route: r, routeId: r.id, date: od, time: t, idx, stops: st, board, dests, sortMin: board ? board.min : minutes(t) });
+      }
     }
   }
-  return out.sort((a, b) => a.time.localeCompare(b.time) || a.route.to.localeCompare(b.route.to));
+  return out.sort((a, b) => a.sortMin - b.sortMin || String(a.route.to).localeCompare(String(b.route.to)));
 }
 
-// Minutos de Jujuy desde medianoche, y la hora en que ya no conviene mostrar una salida de hoy.
-export const minutes = (hm) => { const [h, m] = String(hm).split(":").map(Number); return h * 60 + m; };
-export const departed = (dep, nowMin) => nowMin > minutes(dep.time) + (dep.idx === 0 ? 15 : 8 * 60);
+// Ya pasó por la boletería: 15 minutos después de su horario de paso (o de la salida, si sale de acá).
+// Sin horario de paso cargado, se muestra hasta 8 horas después de la salida del origen.
+export const departed = (dep, nowMin) => (dep.board ? nowMin > dep.board.min + 15 : nowMin > minutes(dep.time) + 8 * 60);
+
+// Horas de un boleto (sube / llega), a partir de lo publicado en el panel.
+export function ticketTimes(route, originIso, originTime, fromName, toName) {
+  if (!route) return {};
+  const st = stopsOf(route), a = st.findIndex((x) => samePlace(x, fromName)), b = st.findIndex((x, i) => i > a && samePlace(x, toName));
+  return { origin: a === 0, board: a >= 0 ? passAt(route, originIso, originTime, a) : null, arrive: b >= 0 ? passAt(route, originIso, originTime, b) : null };
+}
 
 // Asientos del coche en orden de la grilla (fila por fila), sin pasillos.
 export const seatList = (bus) => (bus?.rows || []).flat().filter((s) => s != null && String(s).trim() !== "").map(String);

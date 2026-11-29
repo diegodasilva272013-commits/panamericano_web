@@ -156,7 +156,8 @@ $$
 $$;
 
 -- 3) VENTA EN BOLETERÍA ----------------------------------------------------------------------------
--- p_people: [{"name": "...", "doc": "..."}] uno por asiento (opcionales). p_price: precio por asiento, solo si el tramo no tiene tarifa.
+-- p_people: [{"name": "...", "doc": "..."}] uno por asiento (opcionales). El precio y los horarios salen SIEMPRE de lo publicado en el panel
+-- (tarifas por parada y horario de paso por parada): p_price se conserva solo por compatibilidad y no se usa.
 -- p_method: efectivo · mp_local (cobrado con el QR/link de siempre del local, con su número de operación) · mp_qr (QR de esta venta, se confirma solo).
 create or replace function public.bol_sell(
   p_route text, p_date date, p_time text, p_from int, p_to int, p_seats text[], p_people jsonb,
@@ -168,9 +169,9 @@ declare
   v_bol text := v_me ->> 'boleteria';
   v_data jsonb; v_route jsonb; v_stops jsonb; v_n int; v_buses jsonb; v_bus jsonb; v_valid text[];
   v_now timestamp := public.jujuy_now(); v_dep timestamp; v_seat text; v_i int;
-  v_fares jsonb; v_pa numeric; v_pb numeric; v_fare numeric; v_manual boolean := false;
+  v_fares jsonb; v_pa numeric; v_pb numeric; v_fare numeric;
   v_code text; v_name text; v_doc text; v_total numeric; v_pending boolean := p_method = 'mp_qr';
-  v_tickets jsonb := '[]'::jsonb; v_rid uuid; t tickets; v_ahead int;
+  v_tickets jsonb := '[]'::jsonb; v_rid uuid; t tickets; v_ahead int; v_mins int;
 begin
   if p_method not in ('efectivo', 'mp_local', 'mp_qr') then raise exception 'DATOS:Elegí cómo cobra.'; end if;
   if p_method = 'mp_local' and btrim(coalesce(p_ref, '')) = '' then raise exception 'DATOS:Escribí el número de operación de Mercado Pago.'; end if;
@@ -189,8 +190,10 @@ begin
   v_dep := p_date::timestamp + (p_time || ':00')::interval;
   if p_date < v_now::date - 1 then raise exception 'DATOS:Esa fecha ya pasó.'; end if;
   if p_date > v_now::date + greatest(v_ahead, 60) then raise exception 'DATOS:Todavía no se vende para esa fecha.'; end if;
-  -- desde el origen se vende hasta 15 minutos después de la salida; desde una parada intermedia, mientras el coche no haya pasado (hasta 8 h)
-  if v_now > v_dep + (case when p_from = 0 then interval '15 minutes' else interval '8 hours' end) then raise exception 'DATOS:Esa salida ya pasó.'; end if;
+  -- se vende hasta 15 minutos después de que el coche pasa por la parada donde sube (horario de paso del panel).
+  -- si esa parada todavía no tiene horario de paso cargado, se vende mientras el coche no haya llegado a destino (hasta 8 h)
+  v_mins := case when p_from = 0 then 0 else (v_route -> 'minutes' ->> (v_stops ->> p_from))::int end;
+  if v_now > v_dep + (case when v_mins is not null then make_interval(mins => v_mins + 15) else interval '8 hours' end) then raise exception 'DATOS:Ese coche ya pasó por esa parada.'; end if;
   if (public.trip_info(p_route, p_date, p_time) ->> 'closed')::boolean then raise exception 'CERRADA:Esa salida está cerrada.'; end if;
 
   v_buses := coalesce(nullif(v_data -> 'buses', '[]'::jsonb), public.default_buses());
@@ -205,15 +208,12 @@ begin
   end loop;
   if p_people is not null and (jsonb_typeof(p_people) <> 'array' or jsonb_array_length(p_people) > cardinality(p_seats)) then raise exception 'DATOS:Los datos de pasajeros no coinciden con los asientos.'; end if;
 
-  -- precio: la tarifa del panel; si el tramo no tiene, el que escribe el vendedor (queda registrado)
+  -- precio: la tarifa publicada en el panel (Tarifas por parada). Sin tarifa, ese tramo no se vende.
   v_fares := coalesce(v_route -> 'fares', '{}'::jsonb);
   v_pa := case when p_from = 0 then 0 else (v_fares ->> (v_stops ->> p_from))::numeric end;
   v_pb := (v_fares ->> (v_stops ->> p_to))::numeric;
   v_fare := case when v_pb is not null and v_pa is not null and v_pb > v_pa then v_pb - v_pa else null end;
-  if v_fare is null then
-    if p_price is null or p_price <= 0 or p_price > 10000000 then raise exception 'PRECIO:Este tramo no tiene tarifa cargada: escribí el precio.'; end if;
-    v_fare := round(p_price, 2); v_manual := true;
-  end if;
+  if v_fare is null then raise exception 'PRECIO:Este tramo no tiene tarifa publicada. Cargala en el panel (Horarios → Tarifas por parada) y publicá.'; end if;
   v_total := v_fare * cardinality(p_seats);
 
   perform public.release_expired_holds();
@@ -230,8 +230,7 @@ begin
       insert into reservations (code, route_id, trip_date, trip_time, from_idx, to_idx, from_name, to_name, seat, passenger_name, passenger_doc, fare, status, source, boleteria, sold_by, hold_expires_at, note)
       values (v_code, p_route, p_date, p_time, p_from, p_to, v_stops ->> p_from, v_stops ->> p_to, p_seats[v_i], coalesce(nullif(v_name, ''), 'Pasajero'), v_doc, v_fare,
               case when v_pending then 'pendiente' else 'confirmada' end, 'boleteria', v_bol, auth.uid(),
-              case when v_pending then now() + interval '15 minutes' else null end,
-              case when v_manual then 'Precio cargado en boletería por ' || (v_me ->> 'name') else '' end);
+              case when v_pending then now() + interval '15 minutes' else null end, '');
     exception when exclusion_violation then
       raise exception 'SEAT_TAKEN:%', p_seats[v_i];  -- revierte todo: no queda ninguna venta a medias
     end;
@@ -247,7 +246,7 @@ begin
     end loop;
   end if;
 
-  return jsonb_build_object('code', v_code, 'total', v_total, 'fare', v_fare, 'manual_price', v_manual, 'pending', v_pending,
+  return jsonb_build_object('code', v_code, 'total', v_total, 'fare', v_fare, 'pending', v_pending,
     'expires', case when v_pending then now() + interval '15 minutes' end, 'tickets', v_tickets);
 end;
 $$;
