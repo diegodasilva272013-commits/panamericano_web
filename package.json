@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:gps": "node --test \"gps-server/test/*.test.mjs\""
+    "test:gps": "node --test --test-concurrency=3 \"gps-server/test/*.test.mjs\""
   },
   "dependencies": {
     "@elevenlabs/client": "^1.28.0",
