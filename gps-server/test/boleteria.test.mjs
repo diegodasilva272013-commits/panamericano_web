@@ -159,3 +159,13 @@ test("cupo para una plataforma externa: aparta 10 asientos en todos los canales 
   await assert.rejects(call(ADMIN, "quota_assign", { p_route: "jj-lq", p_date: DAY, p_time: "10:00", p_platform: "Otra", p_count: 2, p_seats: ["30", "1"], p_note: "" }), err(/SEAT_TAKEN:1/));
   assert.ok(!(await taken()).some((s) => s.seat === "30"));
 });
+
+test("endurecimiento: sin iniciar sesión no se puede ni mirar las tablas con datos personales o de plata (aunque el hosting les dé permisos por defecto)", async () => {
+  const sql = (await import("node:fs")).readFileSync(new URL("../../supabase/boleteria.sql", import.meta.url), "utf8");
+  const tablas = ["staff", "tickets", "reservations", "payments", "expenses", "closed_trips", "admins", "site_content_history"];
+  await db.exec(`grant all on ${tablas.map((t) => "public." + t).join(", ")} to anon`);   // lo que Supabase da por defecto
+  await db.exec(sql);                                                                    // el archivo se puede volver a correr
+  for (const t of tablas) assert.equal((await db.query(`select has_table_privilege('anon', 'public.${t}', 'select') as p`)).rows[0].p, false, t);
+  // la web pública sigue funcionando por sus funciones y por el contenido
+  assert.deepEqual((await rpc(db, "anon")("trip_info", { p_route: "jj-lq", p_date: DAY, p_time: "10:00" })).closed, false);
+});

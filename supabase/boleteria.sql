@@ -454,3 +454,14 @@ grant execute on function public.ticket_verify(text) to anon, authenticated;
 grant select on public.staff to authenticated;
 grant select on public.tickets to authenticated;
 grant insert, update, delete on public.staff to authenticated;
+
+-- 7) ENDURECIMIENTO ---------------------------------------------------------------------------------------
+-- Supabase le da por defecto permisos de tabla a quien no inició sesión; lo único que protegía estas tablas eran las reglas
+-- por fila (que devuelven vacío). Se le quitan igual: sin usuario, no se toca nada de lo que tenga datos personales o plata.
+-- La web pública no las usa directo: va por funciones (reservar, ver asientos ocupados, verificar un boleto) y por el contenido.
+revoke all on public.staff, public.tickets, public.reservations, public.payments, public.expenses, public.closed_trips, public.admins, public.site_content_history from anon;
+do $$
+begin
+  if to_regclass('public.payment_orders') is not null then revoke all on public.payment_orders, public.payment_events from anon; end if;
+end
+$$;
