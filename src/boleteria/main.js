@@ -233,7 +233,8 @@ function renderSale() {
   const price = fare != null
     ? h("p", { class: "price" }, h("span", {}, `${money(fare)} × ${draft.seats.length}`), h("b", {}, money(total)))
     : h("div", { class: "price price--none", role: "note" }, h("strong", {}, "Este tramo no tiene tarifa publicada."),
-        h("span", {}, "Se carga en el panel de la web: Horarios → el servicio → Tarifas por parada. Apenas se publica, aparece acá."));
+        h("span", {}, "Se carga en el panel de la web: Horarios → el servicio → Tarifas por parada. Apenas se publica, aparece acá."),
+        S.me.admin ? h("a", { class: "btn btn--ghost btn--sm", href: "/admin", target: "_blank", rel: "noopener" }, icon("external", 15), "Abrir el panel y cargar las tarifas") : h("span", {}, "Pedile a la administración que cargue la tarifa de este tramo."));
 
   // cobro
   const methods = [["efectivo", "Efectivo"], ["mp_qr", "QR Mercado Pago"], ["mp_local", "Mercado Pago del local"]];
@@ -291,11 +292,21 @@ async function sell(dep) {
 }
 
 async function done(dep, tickets) {
-  const seats = tickets.map((t) => t.seat).join(", ");
-  toast(`Listo: ${tickets.length === 1 ? "asiento " + seats : "asientos " + seats}. Imprimiendo…`, "ok", 5000);
-  await printTickets(tickets, { routeName: `Coche ${short(dep.route.from)} → ${short(dep.route.to)}`, seller: S.me.name, timesOf });
+  const opts = { routeName: `Coche ${short(dep.route.from)} → ${short(dep.route.to)}`, seller: S.me.name, timesOf };
+  const total = tickets.reduce((a, t) => a + (Number(t.price) || 0), 0);
   draft = newDraft(dep);
-  await loadDeps(true);
+  loadDeps(true);
+  await printTickets(tickets, opts); // abre el cuadro de impresión apenas se cobra
+  // pantalla de venta realizada: acá se vuelve a imprimir si hizo falta
+  for (;;) {
+    const again = await confirmBox(h("div", { class: "sold" },
+      h("h3", {}, "Venta realizada"),
+      h("p", { class: "sold__t" }, money(total), h("small", {}, ` · ${tickets[0].method === "efectivo" ? "Efectivo" : "Mercado Pago"}`)),
+      h("ul", {}, ...tickets.map((t) => h("li", {}, h("b", {}, `Asiento ${t.seat}`), h("span", {}, `${short(t.from)} → ${short(t.to)}`), h("code", {}, t.code)))),
+      h("p", { class: "hint" }, "Si el boleto no salió, tocá «Imprimir los boletos». Queda registrado en la caja del día.")), "Imprimir los boletos", "Listo, nueva venta");
+    if (!again) break;
+    await printTickets(tickets, { ...opts, reprint: true });
+  }
 }
 
 // horas de un boleto (sube / llega) según lo publicado en el panel
@@ -346,7 +357,7 @@ async function loadCaja() {
   const cash = d.cash || {}, ef = Number(cash.efectivo || 0), mp = Number(cash.mercadopago || 0);
   const live = d.tickets.filter((t) => !t.voided), voided = d.tickets.length - live.length;
   const row = (t) => h("tr", { class: t.voided ? "is-void" : "" },
-    h("td", { class: "mono" }, new Intl.DateTimeFormat("es-AR", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(t.issued_at))),
+    h("td", { class: "mono" }, new Intl.DateTimeFormat("es-AR", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(t.issued_at)), t.seller ? h("small", { class: "sub block" }, t.seller) : null),
     h("td", { class: "mono" }, t.code),
     h("td", {}, `${t.time} · ${short(t.from)} → ${short(t.to)}`, h("small", { class: "sub block" }, new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", day: "2-digit", month: "2-digit" }).format(new Date(String(t.date).slice(0, 10) + "T12:00:00Z")))),
     h("td", { class: "num" }, t.seat),
@@ -363,7 +374,7 @@ async function loadCaja() {
       h("div", { class: "kpi" }, h("span", { class: "kpi__l" }, "Mercado Pago"), h("strong", { class: "kpi__v" }, money(mp)), h("span", { class: "kpi__s" }, "QR y del local")),
       h("div", { class: "kpi" }, h("span", { class: "kpi__l" }, "Boletos"), h("strong", { class: "kpi__v" }, String(live.length)), h("span", { class: "kpi__s" }, voided ? `${voided} anulado${voided === 1 ? "" : "s"}` : "sin anulaciones"))),
     d.tickets.length
-      ? h("div", { class: "tbl" }, h("table", {}, h("thead", {}, h("tr", {}, ...["Hora", "Código", "Servicio", "Asiento", "Pasajero", "Precio", "Pago", ""].map((x) => h("th", { class: x === "Precio" || x === "Asiento" ? "num" : "" }, x)))), h("tbody", {}, ...d.tickets.map(row))))
+      ? h("div", { class: "tbl" }, h("table", {}, h("thead", {}, h("tr", {}, ...["Hora y vendedor", "Código", "Servicio", "Asiento", "Pasajero", "Precio", "Pago", ""].map((x) => h("th", { class: x === "Precio" || x === "Asiento" ? "num" : "" }, x)))), h("tbody", {}, ...d.tickets.map(row))))
       : h("div", { class: "empty" }, h("strong", {}, "Todavía no se vendieron boletos este día.")));
 }
 

@@ -306,3 +306,6 @@ a.btn{text-decoration:none}
   .erp .kpis,.erp .kpis--5{grid-template-columns:minmax(0,1fr)}
   .erp .fk{border-right:0;border-bottom:1px solid var(--rule)}
 }
+
+/* registro de ventas: la fecha y hora no se parten */
+.erp .tbl td strong.mono{white-space:nowrap}

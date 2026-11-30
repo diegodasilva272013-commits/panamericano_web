@@ -152,7 +152,10 @@ create or replace function public.ticket_json(t tickets) returns jsonb language 
 $$
   select jsonb_build_object('code', t.code, 'sale', t.sale_code, 'route', t.route_id, 'date', t.trip_date, 'time', t.trip_time, 'from', t.from_name, 'to', t.to_name,
     'seat', t.seat, 'name', t.passenger_name, 'doc', t.passenger_doc, 'price', t.price, 'method', t.method, 'boleteria', t.boleteria,
-    'issued_at', t.issued_at, 'prints', t.prints, 'voided', t.voided_at is not null, 'void_reason', t.void_reason);
+    'issued_at', t.issued_at, 'prints', t.prints, 'voided', t.voided_at is not null, 'void_reason', t.void_reason,
+    'seller', coalesce((select s.name from staff s where s.user_id = t.issued_by), case when t.issued_by is not null then 'Administración' end),
+    'voided_at', t.voided_at,
+    'voided_by', coalesce((select s.name from staff s where s.user_id = t.voided_by), case when t.voided_by is not null then 'Administración' end));
 $$;
 
 -- 3) VENTA EN BOLETERÍA ----------------------------------------------------------------------------

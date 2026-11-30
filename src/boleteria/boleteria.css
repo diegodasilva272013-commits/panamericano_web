@@ -3,7 +3,7 @@
 .bol{min-height:100dvh;display:flex;flex-direction:column}
 
 /* barra: el margen negro de la hoja */
-.bol .top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:20px;min-height:64px;padding:8px 20px;background:#0d0c0b;color:#f3efe6;border-bottom:2px solid var(--accent)}
+.erp.bol .top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:20px;min-height:64px;padding:8px 20px;background:#0d0c0b;color:#f3efe6;border-bottom:2px solid var(--accent)}
 .top__logo{height:44px;width:auto}
 .top__who{display:flex;flex-direction:column;line-height:1.15}
 .top__who span{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:rgba(243,239,230,.6);font-weight:700}
@@ -16,7 +16,7 @@
 .tabs2 button.is-on{background:var(--accent);color:#fff}
 .top__me{margin-left:auto;display:flex;align-items:center;gap:16px;font-weight:600;font-size:14px}
 .top__st{font-size:12.5px;color:rgba(243,239,230,.6);font-variant-numeric:tabular-nums}
-.bol .top .link{color:#f3efe6;border-color:rgba(243,239,230,.3)}
+.erp.bol .top .link{color:#f3efe6;border-color:rgba(243,239,230,.3)}
 
 .bol__main{flex:1;display:grid;grid-template-columns:minmax(330px,400px) minmax(0,1fr);gap:20px;align-items:start;padding:20px;background:var(--paper) url(/img/curvas-nivel.svg) center top/cover fixed}
 
@@ -149,7 +149,7 @@
   .sale__cols{grid-template-columns:1fr}
 }
 @media(max-width:860px){
-  .bol .top{flex-wrap:wrap;gap:10px 14px}
+  .erp.bol .top{flex-wrap:wrap;gap:10px 14px}
   .tabs2{order:3;margin:0;width:100%}
   .tabs2 button{flex:1;justify-content:center}
   .top__st{display:none}
@@ -171,7 +171,7 @@
 @media print{
   body.is-printing>*:not(#print-area){display:none!important}
   body.is-printing #print-area{display:block}
-  body:not(.is-printing) .bol .top,body:not(.is-printing) .board,body:not(.is-printing) .sale,body:not(.is-printing) .caja__head button,body:not(.is-printing) .acts,body:not(.is-printing) .toasts{display:none!important}
+  body:not(.is-printing) .erp.bol .top,body:not(.is-printing) .board,body:not(.is-printing) .sale,body:not(.is-printing) .caja__head button,body:not(.is-printing) .acts,body:not(.is-printing) .toasts{display:none!important}
   body:not(.is-printing) .bol__main{display:block;padding:0;background:none}
   body:not(.is-printing) .caja{border:0;box-shadow:none;padding:0}
 }
@@ -205,3 +205,11 @@
 .price--none{display:flex;flex-direction:column;gap:4px;align-items:flex-start;padding:12px 14px;border-radius:10px;background:rgba(232,38,31,.07);box-shadow:inset 0 0 0 1px rgba(232,38,31,.3)}
 .price--none strong{color:var(--red-ink, #b81812)}
 .price--none span{font-size:14px;color:var(--muted)}
+
+/* venta realizada */
+.sold h3{font:700 22px var(--f-display)}
+.sold__t{font:800 36px/1.1 var(--f-display);font-variant-numeric:tabular-nums;margin-top:6px}
+.sold__t small{font:600 15px var(--f-text);color:var(--muted)}
+.sold ul{list-style:none;margin:14px 0 8px;display:flex;flex-direction:column;gap:6px}
+.sold li{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;padding:10px 12px;border-radius:8px;background:var(--sheet-2)}
+.sold li code{grid-column:1/-1;font:700 13px ui-monospace,Consolas,monospace;letter-spacing:.05em;color:var(--muted)}

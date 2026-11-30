@@ -40,6 +40,7 @@ test("el vendedor de Jujuy vende en efectivo: queda confirmada, cobrada y con un
   assert.notEqual(r.tickets[0].code, r.tickets[1].code);
   assert.equal(r.tickets[0].name, "Juan Pérez");
   assert.equal(r.tickets[1].name, "Pasajero", "nombre y DNI son opcionales");
+  assert.equal(r.tickets[0].seller, "Ana", "el boleto dice quién lo vendió");
   const v = await verify(r.tickets[0].code);
   assert.equal(v.valid, true);
   assert.equal(v.initials, "J. P.");
@@ -132,6 +133,8 @@ test("anular: libera el asiento, devuelve en la caja y el boleto deja de ser vá
   await assert.rejects(call(JUJUY, "bol_void", { p_ticket: code, p_reason: "" }), err(/motivo/));
   const v = await call(JUJUY, "bol_void", { p_ticket: code, p_reason: "El pasajero no viaja" });
   assert.equal(v.voided, true);
+  assert.equal(v.voided_by, "Ana", "y quién lo anuló");
+  assert.ok(v.voided_at, "y cuándo");
   assert.equal((await verify(code)).reason, "anulado");
   assert.ok(!(await taken()).some((s) => s.seat === "20"), "el asiento vuelve a la venta");
   const day = await call(JUJUY, "bol_day", { p_date: null, p_boleteria: null });

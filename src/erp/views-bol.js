@@ -1,8 +1,8 @@
 // Boletería en el ERP: vendedores (usuarios para vender en el mostrador) y cupos para plataformas externas.
-import { h, icon, chip, kpi, table, input, drawer, put } from "./kit.js";
+import { h, icon, chip, kpi, table, input, drawer, put, download } from "./kit.js";
 import { toast, confirmBox, plainErr } from "../admin/ui.js";
 import { sb } from "./api.js";
-import { money, todayJ, addDays, fmtDay, r2 } from "./model.js";
+import { money, todayJ, addDays, fmtDay, r2, toCsv } from "./model.js";
 import { routeName } from "./trips.js";
 import { pageHead } from "./views-ops.js";
 
@@ -170,4 +170,115 @@ export function cupos(ctx) {
   ctx.viewUpdate = fill; fill();
   return h("div", { class: "page" }, pageHead("Cupos externos", "Asientos apartados para plataformas que venden afuera. Se descuentan de la web y de las boleterías en el momento.",
     h("button", { type: "button", class: "btn btn--primary", onclick: assign }, icon("plus", 18), "Asignar un cupo")), out);
+}
+
+/* =========================================================== REGISTRO DE VENTAS DE BOLETERÍA */
+const TZ = "America/Argentina/Jujuy";
+const stamp = (ts) => new Intl.DateTimeFormat("es-AR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(ts));
+const RV = { from: "", to: "", bol: "", who: "", state: "", q: "", limit: 200 };
+
+export function ventas(ctx) {
+  const today = todayJ(); if (!RV.from) { RV.from = today; RV.to = today; }
+  let rows = [], staff = new Map(), loaded = false, err = "";
+  const out = h("div", { class: "vstack" });
+  const bols = (ctx.data().content.boleterias || []).map((b) => b.name);
+  const f = {
+    from: input({ label: "Desde", type: "date", value: RV.from, maxv: today }),
+    to: input({ label: "Hasta", type: "date", value: RV.to, maxv: today }),
+    bol: input({ label: "Boletería", options: [["", "Todas"], ...bols.map((b) => [b, b])], value: RV.bol }),
+    who: input({ label: "Vendedor", options: [["", "Todos"]], value: RV.who }),
+    state: input({ label: "Estado", options: [["", "Todos"], ["vigente", "Vigentes"], ["anulado", "Anulados"]], value: RV.state }),
+    q: input({ label: "Buscar", placeholder: "Código, nombre o DNI", value: RV.q, cls: "grow" }),
+  };
+  const nameOf = (uid) => (uid ? staff.get(uid) || "Administración" : "—");
+  const pass = (t) => {
+    if (RV.bol && t.boleteria !== RV.bol) return false;
+    if (RV.who && t.issued_by !== RV.who) return false;
+    if (RV.state === "vigente" && t.voided_at) return false;
+    if (RV.state === "anulado" && !t.voided_at) return false;
+    const q = RV.q.trim().toLowerCase().replace(/[.\s]/g, "");
+    if (q && !`${t.code} ${t.passenger_name} ${t.passenger_doc} ${t.sale_code}`.toLowerCase().replace(/[.\s]/g, "").includes(q)) return false;
+    return true;
+  };
+  const jj = (n) => String(n).replace("San Salvador de Jujuy", "Jujuy");
+  const fill = () => {
+    if (err) { put(out, h("div", { class: "empty" }, h("strong", {}, err))); return; }
+    if (!loaded) { put(out, h("p", { class: "hint" }, "Cargando las ventas…")); return; }
+    const list = rows.filter(pass), live = list.filter((t) => !t.voided_at);
+    const sum = (m) => r2(live.filter((t) => t.method === m).reduce((a, t) => a + (+t.price || 0), 0));
+    const by = new Map();
+    for (const t of live) { const k = nameOf(t.issued_by) + " · " + t.boleteria; const x = by.get(k) || { n: 0, total: 0 }; x.n++; x.total += +t.price || 0; by.set(k, x); }
+    const anulados = list.length - live.length;
+    put(out,
+      h("div", { class: "kpis kpis--sm" },
+        kpi({ label: "Boletos vigentes", value: String(live.length), sub: `${anulados} anulado${anulados === 1 ? "" : "s"}` }),
+        kpi({ label: "Efectivo", value: money(sum("efectivo")) }), kpi({ label: "Mercado Pago", value: money(sum("mercadopago")) }),
+        kpi({ label: "Total vendido", value: money(sum("efectivo") + sum("mercadopago")) })),
+      by.size ? h("div", { class: "tbl" }, h("table", { "aria-label": "Ventas por vendedor" }, h("thead", {}, h("tr", {}, h("th", {}, "Vendedor · boletería"), h("th", { class: "num" }, "Boletos"), h("th", { class: "num" }, "Importe"))),
+        h("tbody", {}, ...[...by.entries()].sort((a, b) => b[1].total - a[1].total).map(([k, v]) => h("tr", {}, h("td", {}, k), h("td", { class: "num" }, String(v.n)), h("td", { class: "num" }, money(v.total))))))) : null,
+      table({ label: "Ventas de boletería", empty: "No hay ventas con esos filtros.", rows: list.slice(0, RV.limit), onRow: (t) => detail(t), cols: [
+        { h: "Fecha y hora", c: (t) => h("span", {}, h("strong", { class: "mono" }, stamp(t.issued_at)), h("small", { class: "sub block" }, nameOf(t.issued_by))) },
+        { h: "Boletería", c: (t) => t.boleteria },
+        { h: "Boleto", c: (t) => h("span", {}, h("span", { class: "mono" }, t.code), h("small", { class: "sub block" }, `venta ${t.sale_code}`)) },
+        { h: "Servicio", c: (t) => h("span", {}, `${jj(t.from_name)} → ${jj(t.to_name)}`, h("small", { class: "sub block" }, `${fmtDay(String(t.trip_date).slice(0, 10))} · sale ${t.trip_time}`)) },
+        { h: "Asiento", num: true, c: (t) => t.seat },
+        { h: "Pasajero", c: (t) => (t.passenger_name && t.passenger_name !== "Pasajero" ? h("span", {}, t.passenger_name, t.passenger_doc ? h("small", { class: "sub block" }, "DNI " + t.passenger_doc) : null) : "—") },
+        { h: "Importe", num: true, c: (t) => h("strong", {}, money(t.price)) },
+        { h: "Pago", c: (t) => (t.method === "efectivo" ? "Efectivo" : "Mercado Pago") },
+        { h: "Estado", c: (t) => (t.voided_at ? chip("Anulado", "bad") : chip("Vigente", "ok")) }] }),
+      list.length > RV.limit ? h("button", { type: "button", class: "btn btn--ghost more", onclick: () => { RV.limit += 200; fill(); } }, `Ver más (${list.length - RV.limit} restantes)`) : null);
+  };
+  async function load() {
+    loaded = false; err = ""; fill();
+    const a = new Date(`${RV.from}T00:00:00-03:00`).toISOString(), b = new Date(`${RV.to}T23:59:59-03:00`).toISOString();
+    const [t, s] = await Promise.all([
+      sb.from("tickets").select("*").gte("issued_at", a).lte("issued_at", b).order("issued_at", { ascending: false }).limit(5000),
+      sb.from("staff").select("user_id,name"),
+    ]);
+    if (t.error) { err = why(t.error); fill(); return; }
+    staff = new Map((s.data || []).map((x) => [x.user_id, x.name]));
+    rows = t.data || [];
+    const ids = [...new Set(rows.map((x) => x.issued_by).filter(Boolean))];
+    f.who.input.replaceChildren(...[["", "Todos"], ...ids.map((id) => [id, nameOf(id)])].map(([v, tx]) => h("option", { value: v, selected: v === RV.who ? true : null }, tx)));
+    loaded = true; fill();
+  }
+
+  function detail(t) {
+    const reason = input({ label: "Motivo de la anulación", placeholder: "Por ejemplo: el pasajero no viaja", max: 120 });
+    const line = (k, v) => h("div", { class: "dsec__row" }, h("span", { class: "sub" }, k), h("strong", {}, v));
+    const body = h("div", { class: "vstack" },
+      h("div", { class: "dsec" },
+        line("Vendió", `${nameOf(t.issued_by)} · ${t.boleteria}`), line("Cuándo", stamp(t.issued_at)), line("Boleto", t.code), line("Venta", t.sale_code),
+        line("Servicio", `${t.from_name} → ${t.to_name}`), line("Salida", `${fmtDay(String(t.trip_date).slice(0, 10))} · ${t.trip_time} (hora de salida del origen)`), line("Asiento", t.seat),
+        line("Pasajero", t.passenger_name && t.passenger_name !== "Pasajero" ? `${t.passenger_name}${t.passenger_doc ? " · DNI " + t.passenger_doc : ""}` : "Sin nombre"),
+        line("Importe", `${money(t.price)} · ${t.method === "efectivo" ? "Efectivo" : "Mercado Pago"}`), line("Impresiones", String(t.prints)),
+        t.voided_at ? line("Anulado", `${stamp(t.voided_at)} por ${nameOf(t.voided_by)}`) : null, t.voided_at ? line("Motivo", t.void_reason || "—") : null),
+      !t.voided_at ? h("div", { class: "vstack" }, reason.el, h("p", { class: "hint" }, "Al anular, el asiento vuelve a estar libre y se descuenta de la caja.")) : null);
+    const foot = !t.voided_at ? h("button", { type: "button", class: "btn btn--primary", onclick: async () => {
+      reason.error("");
+      if (reason.get().trim().length < 3) return reason.error("Escribí el motivo.");
+      if (!(await confirmBox(`¿Anular el boleto ${t.code} (asiento ${t.seat}, ${money(t.price)})?`, "Anular boleto", "Volver", { focusCancel: true }))) return;
+      const { error } = await sb.rpc("bol_void", { p_ticket: t.code, p_reason: reason.get().trim() });
+      if (error) { toast(why(error), "err", 8000); return; }
+      dr.close(); await ctx.reload(); await load(); toast("Boleto anulado.", "ok");
+    } }, "Anular el boleto") : null;
+    const dr = drawer({ title: `Boleto ${t.code}`, sub: t.voided_at ? "Anulado" : "Vigente", body, foot });
+  }
+
+  const csv = () => {
+    const list = rows.filter(pass);
+    download(`ventas-boleteria-${RV.from}_${RV.to}.csv`, toCsv([["Fecha y hora", (t) => stamp(t.issued_at)], ["Boletería", (t) => t.boleteria], ["Vendedor", (t) => nameOf(t.issued_by)], ["Boleto", (t) => t.code], ["Venta", (t) => t.sale_code],
+      ["Desde", (t) => t.from_name], ["Hasta", (t) => t.to_name], ["Día de salida", (t) => String(t.trip_date).slice(0, 10)], ["Hora de salida", (t) => t.trip_time], ["Asiento", (t) => t.seat],
+      ["Pasajero", (t) => t.passenger_name], ["DNI", (t) => t.passenger_doc], ["Importe", (t) => t.price], ["Pago", (t) => t.method], ["Estado", (t) => (t.voided_at ? "Anulado" : "Vigente")],
+      ["Anulado por", (t) => (t.voided_at ? nameOf(t.voided_by) : "")], ["Fecha de anulación", (t) => (t.voided_at ? stamp(t.voided_at) : "")], ["Motivo", (t) => t.void_reason]], list));
+  };
+
+  const reload = () => { RV.from = f.from.get() || today; RV.to = f.to.get() || today; if (RV.to < RV.from) RV.to = RV.from; RV.limit = 200; load(); };
+  f.from.input.addEventListener("change", reload); f.to.input.addEventListener("change", reload);
+  [["bol", f.bol], ["who", f.who], ["state", f.state]].forEach(([k, fl]) => fl.input.addEventListener("change", () => { RV[k] = fl.get(); RV.limit = 200; fill(); }));
+  let tm; f.q.input.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(() => { RV.q = f.q.get(); RV.limit = 200; fill(); }, 200); });
+  ctx.viewUpdate = () => {}; load();
+  return h("div", { class: "page" }, pageHead("Ventas de boletería", "Todo lo que se vendió en los mostradores: quién, cuándo, en qué boletería, cuánto y cómo pagó.",
+    h("button", { type: "button", class: "btn btn--ghost", onclick: csv }, icon("descargar", 18), "Exportar a Excel")),
+    h("div", { class: "tools no-print" }, f.from.el, f.to.el, f.bol.el, f.who.el, f.state.el, f.q.el), out);
 }
