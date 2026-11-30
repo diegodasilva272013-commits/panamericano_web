@@ -172,6 +172,11 @@ begin
   v_stops := jsonb_build_array(v_route ->> 'from') || coalesce(v_route -> 'stops', '[]'::jsonb);
   v_n := jsonb_array_length(v_stops);
   if p_from is null or p_to is null or p_from < 0 or p_to >= v_n or p_from >= p_to then raise exception 'DATOS:El tramo elegido no es válido.'; end if;
+  -- un coche que no entra en una parada (marcada "no" en el horario de paso del panel) no se reserva hasta ahí ni desde ahí
+  if lower(btrim(coalesce(v_route -> 'passes' -> p_time ->> (v_stops ->> p_to), '-'))) in ('', 'no', 'x', 'no entra')
+     or lower(btrim(coalesce(v_route -> 'passes' -> p_time ->> (v_stops ->> p_from), '-'))) in ('', 'no', 'x', 'no entra') then
+    raise exception 'DATOS:Ese horario no para en % ni en %. Elegí otro horario.', v_stops ->> p_from, v_stops ->> p_to;
+  end if;
 
   -- fecha y hora
   if p_date is null or p_date < v_now::date then raise exception 'DATOS:Esa fecha ya pasó.'; end if;

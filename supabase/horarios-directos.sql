@@ -1,39 +1,39 @@
 -- =====================================================================================
---  PANAMERICANO · Horarios de paso de los coches DIRECTOS (los que pasó la empresa en el PDF "HORARIOS PANAMERICANO DIRECTOS")
+--  PANAMERICANO · Qué coches paran en cada parada y a qué hora pasan los DIRECTOS
+--  (según el PDF "HORARIOS PANAMERICANO DIRECTOS" y lo explicado por la empresa)
 --  Pegar TODO este archivo en: Supabase > SQL Editor > New query > Run.
 --
---  Carga, en cada servicio, la hora a la que cada coche directo pasa por cada parada (campo "passes" del servicio, el mismo
---  que se edita en el panel: Horarios → el servicio → "Horario de paso por salida"). La boletería usa esas horas para
---  mostrar a qué hora pasa y a qué hora llega cada coche, y para no vender si el coche "NO ENTRA" en una parada.
---  - Solo AGREGA horarios de paso; no cambia las salidas, las paradas, las tarifas ni nada más de la web.
---  - Se puede volver a ejecutar: lo que ya estaba cargado de esas salidas se reemplaza por lo mismo.
---  - Después de ejecutarlo se puede ver y editar todo en el panel, sin necesidad de volver acá.
+--  Carga, salida por salida, el campo "passes" del servicio: la hora a la que cada coche directo pasa por cada parada y,
+--  con "no", las paradas donde un coche NO entra. Es el mismo dato que se ve y se edita en el panel:
+--  Horarios → el servicio → Datos del servicio → "Horario de paso por salida".
+--  Efectos:
+--   · La web (horarios y reservas) y la boletería solo ofrecen un coche en las paradas donde de verdad entra.
+--     Ejemplo: al elegir Purmamarca desde Jujuy, solo aparecen las 6:15, 10:45 y 17:00.
+--   · La boletería muestra a qué hora pasa y a qué hora llega cada directo, y no vende ahí si el coche no entra.
+--  - Solo AGREGA ese dato; no cambia las salidas, las paradas, las tarifas ni nada más de la web.
+--  - Solo se cargan salidas que el servicio ya tiene publicadas. Se puede volver a ejecutar: lo ya cargado de esas salidas se une con esto.
 --
---  Notas del PDF:
---  · Los dos primeros coches de la ida (Jujuy 0:15 y 2:15) vienen de Perico (23:15 y 1:15). Perico no es parada de este servicio en la web.
---  · Los directos no figuran en Purmamarca ni Maimará: esas paradas quedan sin horario cargado (no se inventa).
---  · Vuelta de las 3:00: el coche NO ENTRA en Tilcara (se carga como "no").
---  · La empresa pone La Quiaca 13:20 en la vuelta y la web publica 13:15: esa columna está al final, comentada, para cargarla
---    cuando se confirme cuál es la hora correcta.
+--  Lo que dijo la empresa y se cargó:
+--  · Los directos (ida: 0:15, 2:15, 9:30, 13:15, 15:00, 20:10 · vuelta: 3:00, 9:20, 14:15, 16:00) no entran en Purmamarca ni en Maimará.
+--  · De las salidas de Jujuy a La Quiaca que NO son directas, ninguna entra en Purmamarca: ahí paran solo el servicio de las 6:15
+--    (a Iruya) y los de las 10:45 y 17:00 (a Hipólito Yrigoyen). El de las 9:00 va directo a Iruya y no entra en Purmamarca.
+--  · Vuelta de las 3:00: el coche NO ENTRA en Tilcara.
+--  Pendiente de confirmar (no se cargó): Maimará en las salidas no directas, y la vuelta de las 13:20 (el PDF dice 13:20 y la web 13:15).
 -- =====================================================================================
 
 update public.site_content
    set data = jsonb_set(data, '{routes}', (
      select jsonb_agg(
               case r ->> 'id'
-                when 'jj-lq' then jsonb_set(r, '{passes}', coalesce(r -> 'passes', '{}'::jsonb) || '{"00:15":{"Tilcara":"01:45","Humahuaca":"02:15","Abra Pampa":"03:30","La Quiaca":"04:45"},"02:15":{"Tilcara":"03:45","Humahuaca":"04:15","Abra Pampa":"06:00","La Quiaca":"06:50"},"09:30":{"Tilcara":"10:55","Humahuaca":"11:30","Abra Pampa":"12:50","La Quiaca":"13:40"},"13:15":{"Tilcara":"14:35","Humahuaca":"15:15","Abra Pampa":"16:30","La Quiaca":"17:15"},"15:00":{"Tilcara":"16:30","Humahuaca":"17:15","Abra Pampa":"18:30","La Quiaca":"19:15"},"20:10":{"Tilcara":"21:30","Humahuaca":"22:30","Abra Pampa":"23:30","La Quiaca":"00:45"}}'::jsonb)
-                when 'lq-jj' then jsonb_set(r, '{passes}', coalesce(r -> 'passes', '{}'::jsonb) || '{"03:00":{"Abra Pampa":"03:45","Humahuaca":"05:00","Tilcara":"no","San Salvador de Jujuy":"07:00"},"09:20":{"Abra Pampa":"10:00","Humahuaca":"11:00","Tilcara":"11:45","San Salvador de Jujuy":"13:15"},"14:15":{"Abra Pampa":"15:00","Humahuaca":"16:20","Tilcara":"17:00","San Salvador de Jujuy":"18:40"},"16:00":{"Abra Pampa":"17:00","Humahuaca":"18:30","Tilcara":"19:00","San Salvador de Jujuy":"20:50"}}'::jsonb)
+                when 'jj-lq' then jsonb_set(r, '{passes}', coalesce(r -> 'passes', '{}'::jsonb) || coalesce((select jsonb_object_agg(k, coalesce(r -> 'passes' -> k, '{}'::jsonb) || v) from jsonb_each('{"00:15":{"Tilcara":"01:45","Humahuaca":"02:15","Abra Pampa":"03:30","La Quiaca":"04:45","Purmamarca":"no","Maimará":"no"},"02:15":{"Tilcara":"03:45","Humahuaca":"04:15","Abra Pampa":"06:00","La Quiaca":"06:50","Purmamarca":"no","Maimará":"no"},"09:30":{"Tilcara":"10:55","Humahuaca":"11:30","Abra Pampa":"12:50","La Quiaca":"13:40","Purmamarca":"no","Maimará":"no"},"13:15":{"Tilcara":"14:35","Humahuaca":"15:15","Abra Pampa":"16:30","La Quiaca":"17:15","Purmamarca":"no","Maimará":"no"},"15:00":{"Tilcara":"16:30","Humahuaca":"17:15","Abra Pampa":"18:30","La Quiaca":"19:15","Purmamarca":"no","Maimará":"no"},"20:10":{"Tilcara":"21:30","Humahuaca":"22:30","Abra Pampa":"23:30","La Quiaca":"00:45","Purmamarca":"no","Maimará":"no"},"04:45":{"Purmamarca":"no"},"06:15":{"Purmamarca":"no"},"07:45":{"Purmamarca":"no"},"08:30":{"Purmamarca":"no"},"09:00":{"Purmamarca":"no"},"10:45":{"Purmamarca":"no"},"11:00":{"Purmamarca":"no"},"14:15":{"Purmamarca":"no"},"17:00":{"Purmamarca":"no"},"18:00":{"Purmamarca":"no"},"19:00":{"Purmamarca":"no"},"23:00":{"Purmamarca":"no"}}'::jsonb) as n(k, v) where r -> 'times' ? k), '{}'::jsonb))
+                when 'lq-jj' then jsonb_set(r, '{passes}', coalesce(r -> 'passes', '{}'::jsonb) || coalesce((select jsonb_object_agg(k, coalesce(r -> 'passes' -> k, '{}'::jsonb) || v) from jsonb_each('{"03:00":{"Abra Pampa":"03:45","Humahuaca":"05:00","Tilcara":"no","San Salvador de Jujuy":"07:00","Purmamarca":"no","Maimará":"no"},"09:20":{"Abra Pampa":"10:00","Humahuaca":"11:00","Tilcara":"11:45","San Salvador de Jujuy":"13:15","Purmamarca":"no","Maimará":"no"},"14:15":{"Abra Pampa":"15:00","Humahuaca":"16:20","Tilcara":"17:00","San Salvador de Jujuy":"18:40","Purmamarca":"no","Maimará":"no"},"16:00":{"Abra Pampa":"17:00","Humahuaca":"18:30","Tilcara":"19:00","San Salvador de Jujuy":"20:50","Purmamarca":"no","Maimará":"no"}}'::jsonb) as n(k, v) where r -> 'times' ? k), '{}'::jsonb))
+                when 'jj-hy' then jsonb_set(r, '{passes}', coalesce(r -> 'passes', '{}'::jsonb) || coalesce((select jsonb_object_agg(k, coalesce(r -> 'passes' -> k, '{}'::jsonb) || v) from jsonb_each('{"09:00":{"Purmamarca":"no"}}'::jsonb) as n(k, v) where r -> 'times' ? k), '{}'::jsonb))
                 else r
               end order by ord)
        from jsonb_array_elements(data -> 'routes') with ordinality as x(r, ord)))
  where id = 'main' and jsonb_typeof(data -> 'routes') = 'array';
 
--- Cuando se confirme que la vuelta sale a las 13:20 (hoy la web dice 13:15), agregar esa salida en el panel y correr esto:
--- update public.site_content set data = jsonb_set(data, '{routes}', (select jsonb_agg(case r ->> 'id' when 'lq-jj'
---   then jsonb_set(r, '{passes}', coalesce(r -> 'passes', '{}'::jsonb) || '{"13:20":{"Abra Pampa":"14:00","Humahuaca":"15:30","Tilcara":"16:15","San Salvador de Jujuy":"17:50"}}'::jsonb) else r end order by ord)
---   from jsonb_array_elements(data -> 'routes') with ordinality as x(r, ord))) where id = 'main';
-
--- Para comprobar:
-select r ->> 'id' as servicio, jsonb_object_keys(r -> 'passes') as salida
-  from public.site_content, jsonb_array_elements(data -> 'routes') r
+-- Para comprobar (debe listar las salidas con su horario de paso):
+select r ->> 'id' as servicio, p.key as salida, p.value as paradas
+  from public.site_content, jsonb_array_elements(data -> 'routes') r, jsonb_each(r -> 'passes') p
  where id = 'main' and r ? 'passes' order by 1, 2;

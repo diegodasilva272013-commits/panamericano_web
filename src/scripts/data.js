@@ -36,12 +36,19 @@ export function setContent(remote) {
 setContent(null);
 
 // ---- consultas de horarios ----
-export const destinationsFor = (origin) => [...new Set(ROUTES.filter((r) => r.from === origin).flatMap((r) => r.stops))];
+// ¿Esa salida entra en esa parada? Cada servicio tiene una lista de paradas, pero no todos los coches paran en todas:
+// en el panel (Horario de paso por salida) se marca con "no" la parada donde un coche NO entra.
+export const serves = (r, time, stop) => {
+  const v = r.passes?.[time]?.[stop];
+  return !(v !== undefined && v !== null && ["", "no", "x", "no entra"].includes(String(v).trim().toLowerCase()));
+};
+// destinos del origen: solo los que tienen al menos una salida que de verdad para ahí
+export const destinationsFor = (origin) => [...new Set(ROUTES.filter((r) => r.from === origin).flatMap((r) => r.stops.filter((s) => (r.times || []).some((t) => serves(r, t, s)))))];
 
 export function search(origin, dest) {
   const out = [];
   ROUTES.filter((r) => r.from === origin && r.stops.includes(dest)).forEach((r) =>
-    r.times.forEach((t) => out.push({ time: t, service: r.service, days: r.days?.[t], note: r.note, route: r.id }))
+    r.times.forEach((t) => { if (serves(r, t, dest)) out.push({ time: t, service: r.service, days: r.days?.[t], note: r.note, route: r.id }); })
   );
   return out.sort((a, b) => a.time.localeCompare(b.time));
 }
