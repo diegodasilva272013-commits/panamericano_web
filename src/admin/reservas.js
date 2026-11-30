@@ -112,8 +112,14 @@ export function routeBookingFields(r, draft, dirty) {
     r.passes = r.passes || {};
     const stops = r.stops || [], times = r.times || [];
     if (!times.length || !stops.length) { pass.replaceChildren(h("p", { class: "hint" }, "Cargá primero las salidas y las paradas de este servicio.")); return; }
-    const head = h("tr", {}, h("th", {}, `Sale de ${r.from || "origen"}`), ...stops.map((p) => h("th", {}, p)));
-    const rows = times.map((t) => h("tr", {}, h("th", { scope: "row" }, t), ...stops.map((p) => {
+    const head = h("tr", {}, h("th", {}, `Sale de ${r.from || "origen"}`), h("th", {}, "En la web"), ...stops.map((p) => h("th", {}, p)));
+    const rows = times.map((t) => h("tr", {}, h("th", { scope: "row" }, t),
+      h("td", { class: "pass__web" }, (() => {
+        const cb = h("input", { type: "checkbox", checked: !(r.hide || []).includes(t), "aria-label": `Mostrar la salida de las ${t} en la web` });
+        cb.addEventListener("change", () => { const hide = new Set(r.hide || []); if (cb.checked) hide.delete(t); else hide.add(t); if (hide.size) r.hide = [...hide].sort(); else delete r.hide; dirty(); });
+        return cb;
+      })()),
+      ...stops.map((p) => {
       const inp = h("input", { type: "text", inputmode: "numeric", size: 6, maxlength: 8, value: r.passes[t]?.[p] ?? "", placeholder: "—", "aria-label": `Hora a la que el coche de las ${t} pasa por ${p}` });
       inp.addEventListener("change", () => {
         const v = norm(inp.value);
@@ -126,7 +132,7 @@ export function routeBookingFields(r, draft, dirty) {
       });
       return h("td", {}, inp);
     })));
-    pass.replaceChildren(h("p", { class: "hint" }, "La hora a la que cada coche pasa por cada parada, tal cual la pasa la empresa (por ejemplo 10:55). Si pasa después de medianoche, igual (00:45). Escribí \"no\" si ese coche no entra en la parada. Lo que quede vacío se muestra como \"sin horario cargado\"."),
+    pass.replaceChildren(h("p", { class: "hint" }, "\"En la web\": destildalo para ocultar esa salida en el buscador de horarios y en las reservas de la web (por ejemplo, para mostrar solo los servicios directos). La boletería la sigue viendo. La hora a la que cada coche pasa por cada parada, tal cual la pasa la empresa (por ejemplo 10:55). Si pasa después de medianoche, igual (00:45). Escribí \"no\" si ese coche no entra en la parada. Lo que quede vacío se muestra como \"sin horario cargado\"."),
       h("div", { class: "pass__scroll" }, h("table", {}, h("thead", {}, head), h("tbody", {}, ...rows))));
   };
   const detMins = h("details", { class: "adv" }, h("summary", {}, "Horario de paso por salida"), pass);

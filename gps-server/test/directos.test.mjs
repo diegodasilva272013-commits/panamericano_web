@@ -20,7 +20,7 @@ const PUBLICADO = {
     { id: "jj-lq", from: "San Salvador de Jujuy", to: "La Quiaca*", stops: ["Purmamarca", "Maimará", "Tilcara", "Humahuaca", "Abra Pampa", "La Quiaca"],
       times: ["00:15", "02:15", "04:45", "06:15", "09:30", "10:45", "13:15", "15:00", "17:00", "20:10", "23:00"], fares: { Tilcara: 6500, Humahuaca: 9800, "Abra Pampa": 14500, "La Quiaca": 17800 } },
     { id: "lq-jj", from: "La Quiaca", to: "Jujuy", stops: ["Abra Pampa", "Humahuaca", "Tilcara", "Maimará", "Purmamarca", "San Salvador de Jujuy"],
-      times: ["03:00", "09:20", "13:15", "14:15", "16:00", "18:00"], fares: { "Abra Pampa": 3300, Humahuaca: 8000, Tilcara: 11300, "San Salvador de Jujuy": 17800 } },
+      times: ["03:00", "07:15", "09:20", "13:15", "14:15", "16:00", "18:00"], fares: { "Abra Pampa": 3300, Humahuaca: 8000, Tilcara: 11300, "San Salvador de Jujuy": 17800 } },
     { id: "jj-iru", from: "San Salvador de Jujuy", to: "Iruya", stops: ["Humahuaca", "Iruya"], times: ["06:15", "09:00"] },
     { id: "jj-hy", from: "San Salvador de Jujuy", to: "Hipólito Yrigoyen", service: "Purmamarca", stops: ["Purmamarca", "Hipólito Yrigoyen"], times: ["06:15", "09:00", "10:45", "17:00"] },
   ],
@@ -99,7 +99,8 @@ test("al elegir Purmamarca desde Jujuy solo aparecen 6:15, 10:45 y 17:00 (los di
   assert.deepEqual(horarios, ["06:15", "10:45", "17:00"]);
   assert.ok(!horarios.includes("13:15"), "el coche de las 13:15 no entra en Purmamarca");
   // el resto de los destinos no se tocó
-  assert.deepEqual(search("San Salvador de Jujuy", "Tilcara").map((x) => x.time), ["00:15", "02:15", "04:45", "06:15", "09:30", "10:45", "13:15", "15:00", "17:00", "20:10", "23:00"]);
+  // en Jujuy → La Quiaca solo se muestran los directos (los comunes quedan ocultos en la web por ahora)
+  assert.deepEqual(search("San Salvador de Jujuy", "Tilcara").map((x) => x.time), ["00:15", "02:15", "09:30", "13:15", "15:00", "20:10"]);
   assert.ok(destinationsFor("San Salvador de Jujuy").includes("Purmamarca"), "Purmamarca sigue siendo un destino");
   // la vuelta de las 3:00 no entra en Tilcara: no se ofrece en el destino Tilcara
   assert.ok(!search("La Quiaca", "Tilcara").map((x) => x.time).includes("03:00"));
@@ -111,4 +112,34 @@ test("la reserva por la web también lo exige: a Purmamarca en el coche de las 1
   await assert.rejects(book("jj-hy", "09:00", 1), /no para en/);
   const ok = await book("jj-hy", "10:45", 1);
   assert.match(ok.code, /^PB-/);
+});
+
+test("se empieza con los directos: las salidas comunes de las dos rutas del PDF no se muestran en la web, y se pueden volver a mostrar", () => {
+  const jjlq = routes.find((r) => r.id === "jj-lq"), lqjj = routes.find((r) => r.id === "lq-jj"), hy = routes.find((r) => r.id === "jj-hy");
+  assert.deepEqual(jjlq.hide, ["04:45", "06:15", "10:45", "17:00", "23:00"], "solo las que existen en el servicio");
+  assert.deepEqual(lqjj.hide, ["07:15", "18:00"]);
+  assert.equal(hy.hide, undefined, "los servicios que el PDF no cubre no se tocan");
+  setContent({ routes });
+  assert.deepEqual(search("La Quiaca", "San Salvador de Jujuy").map((x) => x.time), ["03:00", "09:20", "13:15", "14:15", "16:00"], "la de 13:15 queda visible hasta confirmar si es la de 13:20");
+  // volver a mostrar una salida desde el panel: se saca de "hide"
+  setContent({ routes: routes.map((r) => (r.id === "jj-lq" ? { ...r, hide: r.hide.filter((t) => t !== "04:45") } : r)) });
+  assert.ok(search("San Salvador de Jujuy", "La Quiaca").map((x) => x.time).includes("04:45"));
+  setContent({ routes });
+});
+
+test("Perico: los dos coches que vienen de Perico y las vueltas que siguen a Perico llevan su etiqueta con la hora de la empresa", () => {
+  setContent({ routes });
+  const ida = search("San Salvador de Jujuy", "Tilcara");
+  assert.deepEqual(ida.filter((x) => x.peri).map((x) => `${x.time} viene de Perico ${x.peri.time}`), ["00:15 viene de Perico 23:15", "02:15 viene de Perico 01:15"]);
+  const vuelta = search("La Quiaca", "San Salvador de Jujuy");
+  assert.deepEqual(vuelta.filter((x) => x.peri).map((x) => `${x.time} sigue a Perico ${x.peri.time}`), ["14:15 sigue a Perico 19:30", "16:00 sigue a Perico 21:30"]);
+  assert.equal(vuelta.find((x) => x.time === "03:00").peri, null);
+  // Perico no es una parada de estos servicios: no cambia las paradas ni los tramos que se venden
+  assert.ok(!routes.find((r) => r.id === "jj-lq").stops.includes("Perico"));
+});
+
+test("una salida oculta en la web no se puede reservar por la web, pero la boletería la sigue vendiendo", async () => {
+  await assert.rejects(rpc(db, "anon")("book_seats", { p_route: "jj-lq", p_date: DAY, p_time: "04:45", p_from: 0, p_to: 3, p_seats: `{"30"}`, p_people: [{ name: "Ana Pérez", doc: "30111222" }], p_phone: "3884111222", p_email: "" }), /no se reserva por la web/);
+  const r = await rpc(db, "authenticated", ADMIN)("bol_sell", { p_route: "jj-lq", p_date: DAY, p_time: "04:45", p_from: 0, p_to: 3, p_seats: `{"30"}`, p_people: [], p_method: "efectivo", p_ref: "", p_price: null, p_boleteria: "San Salvador de Jujuy" });
+  assert.equal(r.total, 6500);
 });

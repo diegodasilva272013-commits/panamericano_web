@@ -1,4 +1,4 @@
-import { ORIGINS, ROUTES, BOOKING, TZ, destinationsFor, short, WA_NUMBER, esc, stopsOf, busFor, fareBetween, runsOn, serves } from "./data.js";
+import { ORIGINS, ROUTES, BOOKING, TZ, destinationsFor, short, WA_NUMBER, esc, stopsOf, busFor, fareBetween, runsOn, serves, shown } from "./data.js";
 import { fillSelect } from "./schedule.js";
 import { tripInfo, bookSeats } from "./reservas.js";
 import { payConfig, mountPay, mountReturn } from "./pagos.js";
@@ -21,7 +21,7 @@ function options() {
   ROUTES.filter((r) => r.from === B.origin && r.stops.includes(B.dest)).forEach((r) =>
     r.times.forEach((t) => {
       if (!runsOn(r.days?.[t], B.date)) return;
-      if (!serves(r, t, B.dest)) return; // ese coche no entra en la parada elegida
+      if (!serves(r, t, B.dest) || !shown(r, t)) return; // ese coche no entra en la parada elegida, o la salida está oculta en la web
       const past = B.date === todayJujuy() && +t.slice(0, 2) * 60 + +t.slice(3) < nowMin() + (BOOKING.cutoffMinutes ?? 30);
       out.push({ key: `${r.id}|${t}`, time: t, route: r, past, service: r.service, days: r.days?.[t] });
     }));

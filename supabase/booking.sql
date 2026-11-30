@@ -167,6 +167,7 @@ begin
   if v_route is null then raise exception 'DATOS:Ese servicio no existe.'; end if;
   if coalesce((v_route ->> 'bookable')::boolean, true) = false then raise exception 'NO_DISPONIBLE:Ese servicio no se reserva por la web. Consultá en boletería.'; end if;
   if not (coalesce(v_route -> 'times', '[]'::jsonb) ? p_time) then raise exception 'DATOS:Ese horario no existe.'; end if;
+  if coalesce(v_route -> 'hide', '[]'::jsonb) ? p_time then raise exception 'NO_DISPONIBLE:Ese horario no se reserva por la web. Consultá en boletería.'; end if;
 
   -- paradas en orden: 0 = origen del servicio
   v_stops := jsonb_build_array(v_route ->> 'from') || coalesce(v_route -> 'stops', '[]'::jsonb);

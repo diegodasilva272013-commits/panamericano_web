@@ -42,13 +42,24 @@ export const serves = (r, time, stop) => {
   const v = r.passes?.[time]?.[stop];
   return !(v !== undefined && v !== null && ["", "no", "x", "no entra"].includes(String(v).trim().toLowerCase()));
 };
-// destinos del origen: solo los que tienen al menos una salida que de verdad para ahí
-export const destinationsFor = (origin) => [...new Set(ROUTES.filter((r) => r.from === origin).flatMap((r) => r.stops.filter((s) => (r.times || []).some((t) => serves(r, t, s)))))];
+// ¿Esa salida se muestra en la web? En el panel se puede ocultar cada salida (por ejemplo, para empezar solo con los servicios directos).
+export const shown = (r, time) => !(r.hide || []).includes(time);
+// Algunos coches vienen de Perico (antes de San Salvador de Jujuy) o siguen hasta Perico (después): lo informa la empresa en el horario de paso.
+export function periEnds(r, time) {
+  const v = r.passes?.[time]?.Perico;
+  if (!v || !/^\d{1,2}:\d{2}$/.test(String(v))) return null;
+  const t = String(v).padStart(5, "0"), origin = r.from === "San Salvador de Jujuy" || r.stops.includes("San Salvador de Jujuy");
+  if (!origin) return null;
+  // viene de Perico si pasa por Perico antes de la salida de este servicio (en Jujuy); sigue a Perico si el servicio termina en Jujuy
+  return r.from === "San Salvador de Jujuy" ? { kind: "viene", time: t } : { kind: "sigue", time: t };
+}
+// destinos del origen: solo los que tienen al menos una salida visible que de verdad para ahí
+export const destinationsFor = (origin) => [...new Set(ROUTES.filter((r) => r.from === origin).flatMap((r) => r.stops.filter((s) => (r.times || []).some((t) => shown(r, t) && serves(r, t, s)))))];
 
 export function search(origin, dest) {
   const out = [];
   ROUTES.filter((r) => r.from === origin && r.stops.includes(dest)).forEach((r) =>
-    r.times.forEach((t) => { if (serves(r, t, dest)) out.push({ time: t, service: r.service, days: r.days?.[t], note: r.note, route: r.id }); })
+    r.times.forEach((t) => { if (shown(r, t) && serves(r, t, dest)) out.push({ time: t, service: r.service, days: r.days?.[t], note: r.note, route: r.id, peri: periEnds(r, t) }); })
   );
   return out.sort((a, b) => a.time.localeCompare(b.time));
 }

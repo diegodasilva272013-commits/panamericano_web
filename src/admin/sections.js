@@ -228,7 +228,7 @@ function dayChips(input) {
 }
 export function nextDepartures(routes, n = 4) {
   const now = nowMin();
-  const todos = routes.flatMap((r) => (r.times || []).map((t) => ({ t, m: +t.slice(0, 2) * 60 + +t.slice(3), r })));
+  const todos = routes.flatMap((r) => (r.times || []).filter((t) => !(r.hide || []).includes(t)).map((t) => ({ t, m: +t.slice(0, 2) * 60 + +t.slice(3), r })));
   const hoy = todos.filter((x) => !x.r.days?.[x.t] || runsToday(x.r.days[x.t])).sort((a, b) => a.m - b.m);
   const next = hoy.filter((x) => x.m >= now);
   const manana = todos.filter((x) => !x.r.days?.[x.t] || runsToday(x.r.days[x.t], 1)).sort((a, b) => a.m - b.m);

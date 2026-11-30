@@ -1,4 +1,4 @@
-import { ROUTES, ORIGINS, destinationsFor, search, short, TZ, esc } from "./data.js";
+import { ROUTES, ORIGINS, destinationsFor, search, short, TZ, esc, shown } from "./data.js";
 
 const $ = (s) => document.querySelector(s);
 const norm = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -16,7 +16,7 @@ export const nowInJujuy = () => parts().min;
 const toMin = (t) => { const [h, m] = t.split(":"); return +h * 60 + +m; };
 const fmtClock = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const fmtEta = (d) => (d <= 0 ? "ahora" : d < 60 ? `${d} min` : `${Math.floor(d / 60)} h${d % 60 ? ` ${d % 60} min` : ""}`);
-const slotLabel = (x) => x.days || (x.service === "Ruta 9" ? "" : x.service);
+const slotLabel = (x) => x.days || (x.peri ? (x.peri.kind === "viene" ? `viene de Perico ${x.peri.time}` : `sigue a Perico ${x.peri.time}`) : (x.service === "Ruta 9" ? "" : x.service));
 const daysOk = (days, wd) => {
   if (!days) return true;
   const t = norm(days.toLowerCase());
@@ -49,7 +49,7 @@ function renderBoard(animate) {
     r.times.forEach((t) => {
       const delta = toMin(t) - min;
       const day = delta < 0 ? (wd + 1) % 7 : wd;
-      if (!daysOk(r.days?.[t], day)) return;
+      if (!daysOk(r.days?.[t], day) || !shown(r, t)) return;
       rows.push({ time: t, tomorrow: delta < 0, delta: delta < 0 ? delta + 1440 : delta, to: r.to, via: r.via, days: r.days?.[t], dest: r.stops[r.stops.length - 1] });
     })
   );
