@@ -25,7 +25,7 @@ export function buildRoute(raw, content = {}) {
     const along = Math.max(pr ? pr.along : hint, hint); hint = along;
     return { idx: s.idx, name: s.name, short: shortName(s.name), along, lat: s.lat, lng: s.lng, offset: Number.isFinite(s.offset_min) ? s.offset_min : null };
   });
-  const def = (content.routes || []).find((r) => r.id === raw.route_id);
+  const def = (content.routes || []).find((r) => r.id === String(raw.route_id).split("@")[0]); // la simulación usa "servicio@salida"
   const from = def?.from || stops[0]?.name || "", to = (def?.to || stops.at(-1)?.name || "").replace(/\*$/, "");
   return { id: raw.route_id, name: `${shortName(from)} → ${shortName(to)}`, from, to, via: def?.via || "", line, cum, length, stops, profile: profileFor(stops, content.journey || []) };
 }

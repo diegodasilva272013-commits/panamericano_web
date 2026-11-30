@@ -121,9 +121,10 @@ test("simulación: con el horario real, los coches en viaje están sobre su ruta
     { id: "jj-iru", from: "San Salvador de Jujuy", to: "Iruya", stops: ["Humahuaca", "Iruya"], times: ["06:00"] }];
   const now = Date.parse("2026-11-04T08:00:00-03:00");
   const { routes: rs, live } = simulate(routes, now);
-  assert.deepEqual(rs.map((r) => r.route_id), ["jj-lq"], "solo rutas por la Ruta 9 (Iruya no está en la troncal)");
-  const r = buildRoute(rs[0], CONTENT);
+  assert.deepEqual(rs.map((r) => r.route_id), ["jj-lq@06:00", "jj-lq@09:00"], "una ruta por salida; solo la Ruta 9 (Iruya no está en la troncal)");
   const running = live.trips.filter((t) => t.status === "en_curso"), soon = live.trips.filter((t) => t.status === "programado");
+  const r = buildRoute(rs.find((x) => x.route_id === running[0].route_id), CONTENT);
+  assert.equal(r.name, "Jujuy → La Quiaca", "el nombre sale del servicio aunque la ruta sea por salida");
   assert.equal(running.length, 1); assert.equal(soon.length, 1, "la de las 09:00 sale en menos de 3 h");
   const v = tripView(r, running[0], now);
   assert.equal(v.freshness, "live");
@@ -132,4 +133,19 @@ test("simulación: con el horario real, los coches en viaje están sobre su ruta
   // una hora después va más adelante
   const later = simulate(routes, now + 3600_000).live.trips.find((t) => t.id === running[0].id);
   assert.ok(tripView(r, later, now + 3600_000).along > v.along);
+});
+
+test("simulación con lo que informó la empresa: salidas ocultas no se simulan, el coche solo para donde entra y usa las horas reales de paso", () => {
+  const routes = [{ id: "jj-lq", from: "San Salvador de Jujuy", to: "La Quiaca*", stops: ["Purmamarca", "Maimará", "Tilcara", "Humahuaca", "Abra Pampa", "La Quiaca"],
+    times: ["09:30", "13:15"], hide: ["13:15"],
+    passes: { "09:30": { Purmamarca: "no", "Maimará": "no", Tilcara: "10:55", Humahuaca: "11:30", "Abra Pampa": "12:50", "La Quiaca": "13:40" } } }];
+  const now = Date.parse("2026-11-04T11:00:00-03:00");  // el coche de las 9:30 va entre Tilcara (10:55) y Humahuaca (11:30)
+  const { routes: rs, live } = simulate(routes, now);
+  assert.deepEqual(rs.map((r) => r.route_id), ["jj-lq@09:30"], "la salida oculta (13:15) no se simula");
+  assert.deepEqual(rs[0].stops.map((x) => x.name), ["San Salvador de Jujuy", "Tilcara", "Humahuaca", "Abra Pampa", "La Quiaca"], "no pasa por Purmamarca ni Maimará");
+  assert.deepEqual(rs[0].stops.map((x) => x.offset_min), [0, 85, 120, 200, 250], "minutos reales: Tilcara 10:55, Humahuaca 11:30, Abra Pampa 12:50, La Quiaca 13:40");
+  const trip = live.trips.find((t) => t.status === "en_curso");
+  assert.ok(trip, "el de las 9:30 está en viaje a las 11:00");
+  const r = buildRoute(rs[0], CONTENT), v = tripView(r, trip, now);
+  assert.equal(v.where, "Entre Tilcara y Humahuaca");
 });

@@ -2,7 +2,7 @@
 // Datos públicos: dos funciones de la base (recorridos y viajes en curso). Se actualiza cada 8 segundos.
 import { SUPABASE } from "../scripts/config.js";
 import { loadContent } from "../scripts/content.js";
-import { ROUTES, JOURNEY, runsOn, short } from "../scripts/data.js";
+import { ROUTES, JOURNEY, runsOn, short, shown } from "../scripts/data.js";
 import { buildRoute, tripView, displayAlong, fmtClock, fmtIn, fmtAgo, shortName } from "./model.js";
 import { createScene } from "./scene.js";
 import { simulate } from "./sim.js";
@@ -257,9 +257,9 @@ function tripRow(v) {
 function paintLater(box, vs) {
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(now());
   const hm = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false }).format(now());
-  const have = new Set(vs.map((v) => v.route.id + "|" + v.tripTime));
+  const have = new Set(vs.map((v) => v.route.id.split("@")[0] + "|" + v.tripTime));
   const items = [];
-  for (const r of ROUTES || []) for (const t of r.times || []) if (t > hm && !have.has(r.id + "|" + t) && (!r.days?.[t] || runsOn(r.days[t], today))) items.push({ t, r });
+  for (const r of ROUTES || []) for (const t of r.times || []) if (t > hm && shown(r, t) && !have.has(r.id + "|" + t) && (!r.days?.[t] || runsOn(r.days[t], today))) items.push({ t, r });
   items.sort((a, b) => a.t.localeCompare(b.t));
   const top = items.slice(0, 6);
   box.hidden = !top.length;
