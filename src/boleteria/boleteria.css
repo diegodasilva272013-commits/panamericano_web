@@ -213,3 +213,11 @@
 .sold ul{list-style:none;margin:14px 0 8px;display:flex;flex-direction:column;gap:6px}
 .sold li{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;padding:10px 12px;border-radius:8px;background:var(--sheet-2)}
 .sold li code{grid-column:1/-1;font:700 13px ui-monospace,Consolas,monospace;letter-spacing:.05em;color:var(--muted)}
+
+/* tramo sin tarifa publicada: el vendedor escribe el precio */
+.price--manual{flex-direction:column;align-items:stretch;gap:8px}
+.price__in{display:flex;flex-direction:column;gap:6px}
+.price__in span{color:var(--muted);font-weight:600}
+.price--manual input{font:700 24px var(--f-display);min-height:52px}
+.price--manual small{font-size:13px;color:var(--muted)}
+.price--manual small a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}

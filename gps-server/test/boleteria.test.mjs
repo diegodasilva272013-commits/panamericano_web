@@ -67,11 +67,27 @@ test("el mismo asiento se comparte por tramos entre boleterías y con la web, si
   await assert.rejects(rpc(db, "anon")("book_seats", fix({ p_route: "jj-lq", p_date: DAY, p_time: "10:00", p_from: 0, p_to: 1, p_seats: ["1"], p_people: [{ name: "Ana Web", doc: "12345678" }], p_phone: "3884000000", p_email: "" })), err(/SEAT_TAKEN:1/));
 });
 
-test("el precio sale solo de la tarifa publicada en el panel: un tramo sin tarifa no se vende, ni escribiendo un precio", async () => {
-  await assert.rejects(sell(JUJUY, { p_from: 0, p_to: 1, p_seats: ["7"] }), err(/PRECIO:Este tramo no tiene tarifa publicada/));
-  await assert.rejects(sell(JUJUY, { p_from: 0, p_to: 1, p_seats: ["7"], p_price: 2500 }), err(/PRECIO:/));
-  const r = await sell(JUJUY, { p_from: 0, p_to: 2, p_seats: ["7"], p_price: 1 }); // un precio mandado desde afuera se ignora
-  assert.equal(r.total, 5000);
+test("precio: con tarifa publicada se usa SIEMPRE esa (aunque el vendedor mande otro); sin tarifa, lo escribe el vendedor y queda marcado a mano con su nombre", async () => {
+  // con tarifa publicada (Jujuy → Tilcara = 5000): el precio escrito se ignora
+  const r = await sell(JUJUY, { p_from: 0, p_to: 2, p_seats: ["7"], p_price: 1 });
+  assert.equal(r.total, 5000); assert.equal(r.manual_price, false); assert.equal(r.tickets[0].manual, false);
+  // sin tarifa publicada (Jujuy → Purmamarca): hay que escribir el precio, y no cualquiera
+  await assert.rejects(sell(JUJUY, { p_from: 0, p_to: 1, p_seats: ["8"] }), err(/PRECIO:Este tramo no tiene tarifa publicada: escribí el precio/));
+  await assert.rejects(sell(JUJUY, { p_from: 0, p_to: 1, p_seats: ["8"], p_price: 0 }), err(/PRECIO:/));
+  await assert.rejects(sell(JUJUY, { p_from: 0, p_to: 1, p_seats: ["8"], p_price: 99999999 }), err(/PRECIO:/));
+  const m = await sell(JUJUY, { p_from: 0, p_to: 1, p_seats: ["40", "41"], p_price: 2500 });
+  assert.equal(m.manual_price, true); assert.equal(m.total, 5000);
+  assert.equal(m.tickets.length, 2); assert.ok(m.tickets.every((t) => t.manual === true && Number(t.price) === 2500));
+  // queda registrado quién lo escribió y se ve marcado en la reserva
+  const note = (await db.query(`select note from reservations where code = $1 limit 1`, [m.code])).rows[0].note;
+  assert.match(note, /Precio escrito a mano en boletería por Ana/);
+  const pay = (await db.query(`select amount from payments where code = $1`, [m.code])).rows[0];
+  assert.equal(Number(pay.amount), 5000);
+  // el boleto verifica igual y la caja del día lo marca
+  assert.equal((await verify(m.tickets[0].code)).valid, true);
+  const day = await call(JUJUY, "bol_day", { p_date: null, p_boleteria: null });
+  assert.ok(day.tickets.some((t) => t.code === m.tickets[0].code && t.manual === true));
+  assert.ok(day.tickets.some((t) => t.code === r.tickets[0].code && t.manual === false));
 });
 
 test("en una parada intermedia se vende hasta que el coche pasa, según el horario de paso publicado en el panel", async (t) => {
@@ -139,8 +155,8 @@ test("anular: libera el asiento, devuelve en la caja y el boleto deja de ser vá
   assert.ok(!(await taken()).some((s) => s.seat === "20"), "el asiento vuelve a la venta");
   const day = await call(JUJUY, "bol_day", { p_date: null, p_boleteria: null });
   assert.equal(day.boleteria, "San Salvador de Jujuy");
-  // efectivo: 10000 + 5000 (7) + 5000 (20) - 5000 (anulado) + 5000 (14) = 20000
-  assert.equal(+day.cash.efectivo, 20000);
+  // efectivo: 10000 + 5000 (7) + 5000 (venta con precio a mano) + 5000 (20) - 5000 (anulado) + 5000 (14) = 25000
+  assert.equal(+day.cash.efectivo, 25000);
   assert.equal(+day.cash.mercadopago, 10000);
   assert.ok(day.tickets.some((t) => t.code === code && t.voided));
 });

@@ -44,7 +44,7 @@ const S = { me: null, content: null, boleteria: "", date: todayJ(), deps: [], in
 let draft = null;
 const newDraft = (dep) => {
   const lastDest = dep.dests.at(-1);
-  return { key: dep.key, to: lastDest.idx, n: 1, seats: [], manual: false, people: [], method: "efectivo", received: "", ref: "" };
+  return { key: dep.key, to: lastDest.idx, n: 1, seats: [], manual: false, people: [], price: "", method: "efectivo", received: "", ref: "" };
 };
 
 // ---------------------------------------------------------------- entrar
@@ -188,8 +188,10 @@ function renderSale() {
   const bus = busFor(dep.route, S.content.buses);
   const a = dep.idx, b = draft.to;
   if (!draft.manual) draft.seats = bestSeats(bus, info.taken, a, b, draft.n);
-  const fare = fareOf(dep.route, a, b);
-  const total = (fare || 0) * draft.seats.length;
+  const fare = fareOf(dep.route, a, b);                                   // tarifa publicada en el panel (null si todavía no hay)
+  const typed = Number(String(draft.price).replace(/\./g, "").replace(",", ".")) || 0; // precio escrito por el vendedor (solo si no hay tarifa)
+  const unit = fare ?? typed;
+  const total = unit * draft.seats.length;
   const free = seatList(bus).filter((s) => freeIn(info.taken, s, a, b)).length;
 
   const head = h("header", { class: "sale__head" },
@@ -232,9 +234,11 @@ function renderSale() {
   // precio
   const price = fare != null
     ? h("p", { class: "price" }, h("span", {}, `${money(fare)} × ${draft.seats.length}`), h("b", {}, money(total)))
-    : h("div", { class: "price price--none", role: "note" }, h("strong", {}, "Este tramo no tiene tarifa publicada."),
-        h("span", {}, "Se carga en el panel de la web: Horarios → el servicio → Tarifas por parada. Apenas se publica, aparece acá."),
-        S.me.admin ? h("a", { class: "btn btn--ghost btn--sm", href: "/admin", target: "_blank", rel: "noopener" }, icon("external", 15), "Abrir el panel y cargar las tarifas") : h("span", {}, "Pedile a la administración que cargue la tarifa de este tramo."));
+    : h("div", { class: "price price--manual" },
+        h("label", { class: "price__in" }, h("span", {}, "Este tramo no tiene tarifa publicada: precio por asiento"),
+          h("input", { inputmode: "numeric", placeholder: "$", value: draft.price, "aria-label": "Precio por asiento", oninput: (e) => { draft.price = e.target.value.replace(/[^\d.,]/g, ""); e.target.value = draft.price; updTotal(); } })),
+        h("small", {}, "Queda registrado como precio escrito a mano, con tu nombre y la hora. ",
+          S.me.admin ? h("a", { href: "/admin", target: "_blank", rel: "noopener" }, "Publicar la tarifa en el panel") : "La administración puede publicar la tarifa en el panel."));
 
   // cobro
   const methods = [["efectivo", "Efectivo"], ["mp_qr", "QR Mercado Pago"], ["mp_local", "Mercado Pago del local"]];
@@ -249,8 +253,8 @@ function renderSale() {
       : h("p", { class: "hint" }, "Se muestra un QR en pantalla: el pasajero paga con su celular y el boleto se imprime solo cuando el pago entra.");
   const go = h("button", { type: "submit", class: "btn btn--primary go" });
   function updTotal() {
-    const tot = (fare || 0) * draft.seats.length;
-    setText(go, !draft.seats.length ? "Elegí los asientos" : fare == null ? "Falta la tarifa de este tramo" : `Cobrar ${money(tot)} e imprimir`);
+    const u = fare ?? (Number(String(draft.price).replace(/\./g, "").replace(",", ".")) || 0), tot = u * draft.seats.length;
+    setText(go, !draft.seats.length ? "Elegí los asientos" : !(u > 0) ? "Escribí el precio del pasaje" : `Cobrar ${money(tot)} e imprimir`);
     const r = Number(draft.received) || 0;
     setText(change, r ? (r >= tot ? money(r - tot) : "falta " + money(tot - r)) : "—");
     change.classList.toggle("is-bad", r > 0 && r < tot);
@@ -273,14 +277,15 @@ async function sell(dep) {
   if (busy || !draft.seats.length) return;
   const fare = fareOf(dep.route, dep.idx, draft.to);
   if (draft.method === "mp_local" && !draft.ref) { toast("Escribí el número de operación de Mercado Pago.", "err"); return; }
-  if (fare == null) { toast("Este tramo no tiene tarifa publicada en el panel.", "err"); return; }
+  const typed = Number(String(draft.price).replace(/\./g, "").replace(",", ".")) || 0;
+  if (fare == null && !(typed > 0)) { toast("Escribí el precio del pasaje.", "err"); return; }
   busy = true;
   const go = els.sale.querySelector(".go"); go.disabled = true; setText(go, "Procesando…");
   try {
     const r = await rpc("bol_sell", {
       p_route: dep.routeId, p_date: dep.date, p_time: dep.time, p_from: dep.idx, p_to: draft.to, p_seats: draft.seats,
       p_people: draft.people.map((p) => ({ name: p.name.trim(), doc: p.doc.trim() })),
-      p_price: null,
+      p_price: fare == null ? typed : null,
       p_method: draft.method, p_ref: draft.ref || "", p_boleteria: S.me.admin ? S.boleteria : null,
     });
     if (r.pending) await qrFlow(dep, r);
@@ -303,6 +308,7 @@ async function done(dep, tickets) {
       h("h3", {}, "Venta realizada"),
       h("p", { class: "sold__t" }, money(total), h("small", {}, ` · ${tickets[0].method === "efectivo" ? "Efectivo" : "Mercado Pago"}`)),
       h("ul", {}, ...tickets.map((t) => h("li", {}, h("b", {}, `Asiento ${t.seat}`), h("span", {}, `${short(t.from)} → ${short(t.to)}`), h("code", {}, t.code)))),
+      tickets.some((t) => t.manual) ? h("p", { class: "hint" }, "Precio escrito a mano: queda marcado así en la caja y en el registro de ventas.") : null,
       h("p", { class: "hint" }, "Si el boleto no salió, tocá «Imprimir los boletos». Queda registrado en la caja del día.")), "Imprimir los boletos", "Listo, nueva venta");
     if (!again) break;
     await printTickets(tickets, { ...opts, reprint: true });
@@ -362,7 +368,7 @@ async function loadCaja() {
     h("td", {}, `${t.time} · ${short(t.from)} → ${short(t.to)}`, h("small", { class: "sub block" }, new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", day: "2-digit", month: "2-digit" }).format(new Date(String(t.date).slice(0, 10) + "T12:00:00Z")))),
     h("td", { class: "num" }, t.seat),
     h("td", {}, t.name !== "Pasajero" ? t.name : "—", t.doc ? h("small", { class: "sub block" }, "DNI " + docPretty(t.doc)) : null),
-    h("td", { class: "num" }, money(t.price)), h("td", {}, t.method === "efectivo" ? "Efectivo" : "Mercado Pago"),
+    h("td", { class: "num" }, money(t.price), t.manual ? h("small", { class: "sub block" }, "a mano") : null), h("td", {}, t.method === "efectivo" ? "Efectivo" : "Mercado Pago"),
     h("td", {}, t.voided ? h("span", { class: "chip chip--bad", title: t.void_reason }, "Anulado") : h("span", { class: "acts" },
       h("button", { type: "button", class: "btn btn--ghost btn--sm", onclick: async () => { try { const x = await rpc("bol_reprint", { p_ticket: t.code }); await printTickets([x], { reprint: true, seller: S.me.name, timesOf }); } catch (e) { toast(why(e), "err"); } } }, "Reimprimir"),
       h("button", { type: "button", class: "btn btn--ghost btn--sm", onclick: () => voidTicket(t) }, "Anular"))));

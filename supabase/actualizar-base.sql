@@ -321,6 +321,8 @@ create table if not exists public.tickets (
   voided_by      uuid,
   void_reason    text not null default ''
 );
+-- el precio lo escribió el vendedor (el tramo no tenía tarifa publicada)
+alter table public.tickets add column if not exists price_manual boolean not null default false;
 create unique index if not exists tickets_reserva_viva_uni on public.tickets (reservation_id) where voided_at is null;
 create index if not exists tickets_dia_idx on public.tickets (boleteria, issued_at);
 create index if not exists tickets_venta_idx on public.tickets (sale_code);
@@ -370,7 +372,7 @@ begin
   end loop;
   t.id := gen_random_uuid(); t.sale_code := r.code; t.reservation_id := r.id; t.route_id := r.route_id; t.trip_date := r.trip_date; t.trip_time := r.trip_time;
   t.from_name := r.from_name; t.to_name := r.to_name; t.seat := r.seat; t.passenger_name := r.passenger_name; t.passenger_doc := r.passenger_doc;
-  t.price := p_price; t.method := p_method; t.boleteria := p_boleteria; t.issued_by := auth.uid(); t.issued_at := now(); t.prints := 1; t.void_reason := '';
+  t.price := p_price; t.method := p_method; t.boleteria := p_boleteria; t.issued_by := auth.uid(); t.issued_at := now(); t.prints := 1; t.void_reason := ''; t.price_manual := coalesce(r.note, '') like 'Precio escrito a mano%';
   v_sig := public.ticket_sig(v_rand, public.ticket_payload(t));
   t.code := left(v_rand, 4) || '-' || right(v_rand, 4) || '-' || v_sig;
   insert into tickets select t.*;
@@ -383,7 +385,7 @@ create or replace function public.ticket_json(t tickets) returns jsonb language 
 $$
   select jsonb_build_object('code', t.code, 'sale', t.sale_code, 'route', t.route_id, 'date', t.trip_date, 'time', t.trip_time, 'from', t.from_name, 'to', t.to_name,
     'seat', t.seat, 'name', t.passenger_name, 'doc', t.passenger_doc, 'price', t.price, 'method', t.method, 'boleteria', t.boleteria,
-    'issued_at', t.issued_at, 'prints', t.prints, 'voided', t.voided_at is not null, 'void_reason', t.void_reason,
+    'issued_at', t.issued_at, 'prints', t.prints, 'voided', t.voided_at is not null, 'void_reason', t.void_reason, 'manual', t.price_manual,
     'seller', coalesce((select s.name from staff s where s.user_id = t.issued_by), case when t.issued_by is not null then 'Administración' end),
     'voided_at', t.voided_at,
     'voided_by', coalesce((select s.name from staff s where s.user_id = t.voided_by), case when t.voided_by is not null then 'Administración' end));
@@ -413,8 +415,10 @@ end;
 $$;
 
 -- 3) VENTA EN BOLETERÍA ----------------------------------------------------------------------------
--- p_people: [{"name": "...", "doc": "..."}] uno por asiento (opcionales). El precio y los horarios salen SIEMPRE de lo publicado en el panel
--- (tarifas por parada y horario de paso por parada): p_price se conserva solo por compatibilidad y no se usa.
+-- p_people: [{"name": "...", "doc": "..."}] uno por asiento (opcionales).
+-- Precio: si el tramo tiene tarifa publicada en el panel (Tarifas por parada), se usa SIEMPRE esa y p_price se ignora.
+-- Si todavía no hay tarifa publicada, el vendedor escribe el precio por asiento (p_price): la venta queda marcada como
+-- "precio escrito a mano" con el nombre del vendedor y la hora, y se ve así en la caja y en el registro de ventas del ERP.
 -- p_method: efectivo · mp_local (cobrado con el QR/link de siempre del local, con su número de operación) · mp_qr (QR de esta venta, se confirma solo).
 create or replace function public.bol_sell(
   p_route text, p_date date, p_time text, p_from int, p_to int, p_seats text[], p_people jsonb,
@@ -426,7 +430,7 @@ declare
   v_bol text := v_me ->> 'boleteria';
   v_data jsonb; v_route jsonb; v_stops jsonb; v_n int; v_buses jsonb; v_bus jsonb; v_valid text[];
   v_now timestamp := public.jujuy_now(); v_dep timestamp; v_seat text; v_i int;
-  v_fares jsonb; v_pa numeric; v_pb numeric; v_fare numeric;
+  v_fares jsonb; v_pa numeric; v_pb numeric; v_fare numeric; v_manual boolean := false;
   v_code text; v_name text; v_doc text; v_total numeric; v_pending boolean := p_method = 'mp_qr';
   v_tickets jsonb := '[]'::jsonb; v_rid uuid; t tickets; v_ahead int; v_mins int;
 begin
@@ -467,12 +471,15 @@ begin
   end loop;
   if p_people is not null and (jsonb_typeof(p_people) <> 'array' or jsonb_array_length(p_people) > cardinality(p_seats)) then raise exception 'DATOS:Los datos de pasajeros no coinciden con los asientos.'; end if;
 
-  -- precio: la tarifa publicada en el panel (Tarifas por parada). Sin tarifa, ese tramo no se vende.
+  -- precio: la tarifa publicada en el panel (Tarifas por parada). Sin tarifa publicada, lo escribe el vendedor (queda registrado).
   v_fares := coalesce(v_route -> 'fares', '{}'::jsonb);
   v_pa := case when p_from = 0 then 0 else (v_fares ->> (v_stops ->> p_from))::numeric end;
   v_pb := (v_fares ->> (v_stops ->> p_to))::numeric;
   v_fare := case when v_pb is not null and v_pa is not null and v_pb > v_pa then v_pb - v_pa else null end;
-  if v_fare is null then raise exception 'PRECIO:Este tramo no tiene tarifa publicada. Cargala en el panel (Horarios → Tarifas por parada) y publicá.'; end if;
+  if v_fare is null then
+    if p_price is null or p_price <= 0 or p_price > 10000000 then raise exception 'PRECIO:Este tramo no tiene tarifa publicada: escribí el precio del pasaje.'; end if;
+    v_fare := round(p_price, 2); v_manual := true;
+  end if;
   v_total := v_fare * cardinality(p_seats);
 
   perform public.release_expired_holds();
@@ -489,7 +496,8 @@ begin
       insert into reservations (code, route_id, trip_date, trip_time, from_idx, to_idx, from_name, to_name, seat, passenger_name, passenger_doc, fare, status, source, boleteria, sold_by, hold_expires_at, note)
       values (v_code, p_route, p_date, p_time, p_from, p_to, v_stops ->> p_from, v_stops ->> p_to, p_seats[v_i], coalesce(nullif(v_name, ''), 'Pasajero'), v_doc, v_fare,
               case when v_pending then 'pendiente' else 'confirmada' end, 'boleteria', v_bol, auth.uid(),
-              case when v_pending then now() + interval '15 minutes' else null end, '');
+              case when v_pending then now() + interval '15 minutes' else null end,
+              case when v_manual then 'Precio escrito a mano en boletería por ' || (v_me ->> 'name') else '' end);
     exception when exclusion_violation then
       raise exception 'SEAT_TAKEN:%', p_seats[v_i];  -- revierte todo: no queda ninguna venta a medias
     end;
@@ -505,7 +513,7 @@ begin
     end loop;
   end if;
 
-  return jsonb_build_object('code', v_code, 'total', v_total, 'fare', v_fare, 'pending', v_pending,
+  return jsonb_build_object('code', v_code, 'total', v_total, 'fare', v_fare, 'manual_price', v_manual, 'pending', v_pending,
     'expires', case when v_pending then now() + interval '15 minutes' end, 'tickets', v_tickets);
 end;
 $$;

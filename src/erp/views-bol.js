@@ -213,7 +213,8 @@ export function ventas(ctx) {
       h("div", { class: "kpis kpis--sm" },
         kpi({ label: "Boletos vigentes", value: String(live.length), sub: `${anulados} anulado${anulados === 1 ? "" : "s"}` }),
         kpi({ label: "Efectivo", value: money(sum("efectivo")) }), kpi({ label: "Mercado Pago", value: money(sum("mercadopago")) }),
-        kpi({ label: "Total vendido", value: money(sum("efectivo") + sum("mercadopago")) })),
+        kpi({ label: "Total vendido", value: money(sum("efectivo") + sum("mercadopago")) }),
+        live.some((t) => t.price_manual) ? kpi({ label: "Con precio a mano", value: String(live.filter((t) => t.price_manual).length), sub: "sin tarifa publicada", tone: "warn" }) : null),
       by.size ? h("div", { class: "tbl" }, h("table", { "aria-label": "Ventas por vendedor" }, h("thead", {}, h("tr", {}, h("th", {}, "Vendedor · boletería"), h("th", { class: "num" }, "Boletos"), h("th", { class: "num" }, "Importe"))),
         h("tbody", {}, ...[...by.entries()].sort((a, b) => b[1].total - a[1].total).map(([k, v]) => h("tr", {}, h("td", {}, k), h("td", { class: "num" }, String(v.n)), h("td", { class: "num" }, money(v.total))))))) : null,
       table({ label: "Ventas de boletería", empty: "No hay ventas con esos filtros.", rows: list.slice(0, RV.limit), onRow: (t) => detail(t), cols: [
@@ -223,7 +224,7 @@ export function ventas(ctx) {
         { h: "Servicio", c: (t) => h("span", {}, `${jj(t.from_name)} → ${jj(t.to_name)}`, h("small", { class: "sub block" }, `${fmtDay(String(t.trip_date).slice(0, 10))} · sale ${t.trip_time}`)) },
         { h: "Asiento", num: true, c: (t) => t.seat },
         { h: "Pasajero", c: (t) => (t.passenger_name && t.passenger_name !== "Pasajero" ? h("span", {}, t.passenger_name, t.passenger_doc ? h("small", { class: "sub block" }, "DNI " + t.passenger_doc) : null) : "—") },
-        { h: "Importe", num: true, c: (t) => h("strong", {}, money(t.price)) },
+        { h: "Importe", num: true, c: (t) => h("span", {}, h("strong", {}, money(t.price)), t.price_manual ? h("small", { class: "sub block" }, "precio a mano") : null) },
         { h: "Pago", c: (t) => (t.method === "efectivo" ? "Efectivo" : "Mercado Pago") },
         { h: "Estado", c: (t) => (t.voided_at ? chip("Anulado", "bad") : chip("Vigente", "ok")) }] }),
       list.length > RV.limit ? h("button", { type: "button", class: "btn btn--ghost more", onclick: () => { RV.limit += 200; fill(); } }, `Ver más (${list.length - RV.limit} restantes)`) : null);
@@ -251,7 +252,7 @@ export function ventas(ctx) {
         line("Vendió", `${nameOf(t.issued_by)} · ${t.boleteria}`), line("Cuándo", stamp(t.issued_at)), line("Boleto", t.code), line("Venta", t.sale_code),
         line("Servicio", `${t.from_name} → ${t.to_name}`), line("Salida", `${fmtDay(String(t.trip_date).slice(0, 10))} · ${t.trip_time} (hora de salida del origen)`), line("Asiento", t.seat),
         line("Pasajero", t.passenger_name && t.passenger_name !== "Pasajero" ? `${t.passenger_name}${t.passenger_doc ? " · DNI " + t.passenger_doc : ""}` : "Sin nombre"),
-        line("Importe", `${money(t.price)} · ${t.method === "efectivo" ? "Efectivo" : "Mercado Pago"}`), line("Impresiones", String(t.prints)),
+        line("Importe", `${money(t.price)} · ${t.method === "efectivo" ? "Efectivo" : "Mercado Pago"}${t.price_manual ? " · precio escrito a mano por el vendedor" : ""}`), line("Impresiones", String(t.prints)),
         t.voided_at ? line("Anulado", `${stamp(t.voided_at)} por ${nameOf(t.voided_by)}`) : null, t.voided_at ? line("Motivo", t.void_reason || "—") : null),
       !t.voided_at ? h("div", { class: "vstack" }, reason.el, h("p", { class: "hint" }, "Al anular, el asiento vuelve a estar libre y se descuenta de la caja.")) : null);
     const foot = !t.voided_at ? h("button", { type: "button", class: "btn btn--primary", onclick: async () => {
@@ -269,7 +270,7 @@ export function ventas(ctx) {
     const list = rows.filter(pass);
     download(`ventas-boleteria-${RV.from}_${RV.to}.csv`, toCsv([["Fecha y hora", (t) => stamp(t.issued_at)], ["Boletería", (t) => t.boleteria], ["Vendedor", (t) => nameOf(t.issued_by)], ["Boleto", (t) => t.code], ["Venta", (t) => t.sale_code],
       ["Desde", (t) => t.from_name], ["Hasta", (t) => t.to_name], ["Día de salida", (t) => String(t.trip_date).slice(0, 10)], ["Hora de salida", (t) => t.trip_time], ["Asiento", (t) => t.seat],
-      ["Pasajero", (t) => t.passenger_name], ["DNI", (t) => t.passenger_doc], ["Importe", (t) => t.price], ["Pago", (t) => t.method], ["Estado", (t) => (t.voided_at ? "Anulado" : "Vigente")],
+      ["Pasajero", (t) => t.passenger_name], ["DNI", (t) => t.passenger_doc], ["Importe", (t) => t.price], ["Precio a mano", (t) => (t.price_manual ? "Sí" : "")], ["Pago", (t) => t.method], ["Estado", (t) => (t.voided_at ? "Anulado" : "Vigente")],
       ["Anulado por", (t) => (t.voided_at ? nameOf(t.voided_by) : "")], ["Fecha de anulación", (t) => (t.voided_at ? stamp(t.voided_at) : "")], ["Motivo", (t) => t.void_reason]], list));
   };
 
