@@ -22,15 +22,29 @@ export function runsOn(txt, iso) {
 export const minutes = (hm) => { const [h, m] = String(hm).split(":").map(Number); return h * 60 + m; };
 export const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(((m % 60) + 60) % 60).padStart(2, "0")}`;
 const addDaysIso = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-export function offsetAt(route, i) {
+// Minutos desde que sale del origen hasta la parada i, PARA ESA SALIDA. Fuente, en este orden:
+//  1) "Horario de paso por salida" del panel (route.passes[salida][parada] = "HH:MM", o "no" si el coche no entra ahí);
+//  2) los minutos generales de la parada (route.minutes[parada]).
+// Devuelve un número, "no" (el coche de esa salida no entra en esa parada) o null (todavía no cargado: nunca se inventa).
+const isNo = (v) => ["", "no", "x", "no entra"].includes(String(v ?? "").trim().toLowerCase());
+const CLOCK = /^(\d{1,2}):(\d{2})$/;
+export function passMin(route, originTime, i) {
   if (i === 0) return 0;
-  const v = route.minutes?.[stopsOf(route)[i]];
-  return v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : null;
+  const name = stopsOf(route)[i], p = route.passes?.[originTime];
+  if (p && Object.prototype.hasOwnProperty.call(p, name)) {
+    const v = p[name];
+    if (isNo(v)) return "no";
+    const m = CLOCK.exec(String(v).trim());
+    if (m) { let d = +m[1] * 60 + +m[2] - minutes(originTime); if (d < 0) d += 1440; return d; }
+  }
+  const g = route.minutes?.[name];
+  return g != null && g !== "" && Number.isFinite(Number(g)) ? Number(g) : null;
 }
-// Hora y día en que el coche pasa por la parada i, para una salida del origen (fecha y hora).
+export const enters = (route, originTime, i) => passMin(route, originTime, i) !== "no";
+// Hora y día en que el coche pasa por la parada i, para una salida del origen (fecha y hora). null si no hay horario cargado o no entra.
 export function passAt(route, originIso, originTime, i) {
-  const off = offsetAt(route, i);
-  if (off == null) return null;
+  const off = passMin(route, originTime, i);
+  if (off == null || off === "no") return null;
   const abs = minutes(originTime) + off;
   return { date: addDaysIso(originIso, Math.floor(abs / 1440)), time: hhmm(abs % 1440), min: abs % 1440 };
 }
@@ -46,9 +60,11 @@ export function departures(routes, boleteria, iso) {
     for (const od of [addDaysIso(iso, -1), iso]) {
       for (const t of r.times || []) {
         if (r.days?.[t] && !runsOn(r.days[t], od)) continue;
+        if (!enters(r, t, idx)) continue; // ese coche no entra en esta parada (por ejemplo "NO ENTRA" en el horario de la empresa)
         const board = passAt(r, od, t, idx);
         if (board ? board.date !== iso : od !== iso) continue; // sin horario de paso cargado: se muestra el día que sale del origen
-        const dests = st.slice(idx + 1).map((name, k) => ({ name, idx: idx + 1 + k, arrive: passAt(r, od, t, idx + 1 + k) }));
+        const dests = st.slice(idx + 1).map((name, k) => ({ name, idx: idx + 1 + k, arrive: passAt(r, od, t, idx + 1 + k) })).filter((d) => enters(r, t, d.idx));
+        if (!dests.length) continue;
         out.push({ key: `${r.id}|${od}|${t}`, route: r, routeId: r.id, date: od, time: t, idx, stops: st, board, dests, sortMin: board ? board.min : minutes(t) });
       }
     }

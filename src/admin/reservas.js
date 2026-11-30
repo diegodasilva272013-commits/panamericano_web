@@ -98,24 +98,39 @@ export function routeBookingFields(r, draft, dirty) {
   };
   const det = h("details", { class: "adv" }, h("summary", {}, "Tarifas por parada"), fares);
   det.addEventListener("toggle", () => { if (det.open) draw(); });
-  // horario de paso: minutos desde la salida hasta cada parada (con esto la boletería y el boleto dicen a qué hora pasa y llega)
-  const mins = h("div", { class: "fares" });
-  const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-  const drawMins = () => {
-    r.minutes = r.minutes || {};
-    const first = (r.times || [])[0], base = first ? +first.slice(0, 2) * 60 + +first.slice(3) : null;
-    mins.replaceChildren(h("p", { class: "hint" }, `Minutos desde que sale de ${r.from || "el origen"} hasta que pasa por cada parada. La última es la llegada.${first ? ` Al lado se ve el ejemplo con la salida de las ${first}.` : ""}`),
-      ...(r.stops || []).map((p) => {
-        const ex = h("small", { class: "hint" });
-        const show = () => { const v = r.minutes[p]; ex.textContent = v != null && base != null ? `pasa ${hhmm(base + v)}${base + v >= 1440 ? " (día siguiente)" : ""}` : ""; };
-        const inp = h("input", { type: "number", min: 0, max: 2880, step: 5, inputmode: "numeric", value: r.minutes[p] ?? "", placeholder: "—", "aria-label": `Minutos hasta ${p}` });
-        inp.addEventListener("input", () => { const n = inp.value === "" ? null : Math.max(0, Math.min(2880, Math.round(+inp.value))); if (n == null || Number.isNaN(n)) delete r.minutes[p]; else r.minutes[p] = n; show(); dirty(); });
-        show();
-        return h("label", { class: "fares__row" }, h("span", {}, p), h("span", { class: "fares__in" }, inp, "min"), ex);
-      }));
+  // horario de paso POR SALIDA: cada coche tiene sus propias horas en cada parada (así lo pasa la empresa).
+  // Vacío = todavía no cargado · "no" = ese coche no entra en la parada.
+  const pass = h("div", { class: "pass" });
+  const norm = (v) => {
+    const t = String(v).trim().toLowerCase();
+    if (!t) return null;
+    if (["no", "x", "no entra"].includes(t)) return "no";
+    const m = /^(\d{1,2})[:.hH](\d{2})$/.exec(t);
+    return m && +m[1] < 24 && +m[2] < 60 ? `${String(+m[1]).padStart(2, "0")}:${m[2]}` : undefined;
   };
-  const detMins = h("details", { class: "adv" }, h("summary", {}, "Horario de paso por parada"), mins);
-  detMins.addEventListener("toggle", () => { if (detMins.open) drawMins(); });
+  const drawPass = () => {
+    r.passes = r.passes || {};
+    const stops = r.stops || [], times = r.times || [];
+    if (!times.length || !stops.length) { pass.replaceChildren(h("p", { class: "hint" }, "Cargá primero las salidas y las paradas de este servicio.")); return; }
+    const head = h("tr", {}, h("th", {}, `Sale de ${r.from || "origen"}`), ...stops.map((p) => h("th", {}, p)));
+    const rows = times.map((t) => h("tr", {}, h("th", { scope: "row" }, t), ...stops.map((p) => {
+      const inp = h("input", { type: "text", inputmode: "numeric", size: 6, maxlength: 8, value: r.passes[t]?.[p] ?? "", placeholder: "—", "aria-label": `Hora a la que el coche de las ${t} pasa por ${p}` });
+      inp.addEventListener("change", () => {
+        const v = norm(inp.value);
+        if (v === undefined) { inp.classList.add("is-bad"); inp.setAttribute("aria-invalid", "true"); return; }
+        inp.classList.remove("is-bad"); inp.removeAttribute("aria-invalid");
+        r.passes[t] = r.passes[t] || {};
+        if (v == null) delete r.passes[t][p]; else r.passes[t][p] = v;
+        if (!Object.keys(r.passes[t]).length) delete r.passes[t];
+        inp.value = v ?? ""; dirty();
+      });
+      return h("td", {}, inp);
+    })));
+    pass.replaceChildren(h("p", { class: "hint" }, "La hora a la que cada coche pasa por cada parada, tal cual la pasa la empresa (por ejemplo 10:55). Si pasa después de medianoche, igual (00:45). Escribí \"no\" si ese coche no entra en la parada. Lo que quede vacío se muestra como \"sin horario cargado\"."),
+      h("div", { class: "pass__scroll" }, h("table", {}, h("thead", {}, head), h("tbody", {}, ...rows))));
+  };
+  const detMins = h("details", { class: "adv" }, h("summary", {}, "Horario de paso por salida"), pass);
+  detMins.addEventListener("toggle", () => { if (detMins.open) drawPass(); });
   return h("div", { class: "stack stack--tight" },
     h("div", { class: "grid2" },
       h("div", { class: "field" }, h("div", { class: "field__lab" }, h("label", {}, "Coche de este servicio")), sel),

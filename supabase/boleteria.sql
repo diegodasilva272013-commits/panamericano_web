@@ -158,6 +158,29 @@ $$
     'voided_by', coalesce((select s.name from staff s where s.user_id = t.voided_by), case when t.voided_by is not null then 'Administración' end));
 $$;
 
+-- Minutos desde que sale del origen hasta una parada, PARA ESA SALIDA. Fuente: "Horario de paso por salida" del panel
+-- (route.passes[salida][parada] = "HH:MM", o "no" si el coche no entra en esa parada) y, si falta, los minutos generales.
+-- Devuelve -1 si el coche de esa salida no entra en la parada, y null si todavía no hay horario cargado.
+create or replace function public.stop_offset(p_route jsonb, p_time text, p_stop text, p_idx int) returns int language plpgsql immutable as
+$$
+declare v text; d int; m text;
+begin
+  if p_idx = 0 then return 0; end if;
+  v := p_route -> 'passes' -> p_time ->> p_stop;
+  if v is not null then
+    if lower(btrim(v)) in ('', 'no', 'x', 'no entra') then return -1; end if;
+    if btrim(v) ~ '^\d{1,2}:\d{2}$' then
+      d := split_part(btrim(v), ':', 1)::int * 60 + split_part(btrim(v), ':', 2)::int - (split_part(p_time, ':', 1)::int * 60 + split_part(p_time, ':', 2)::int);
+      if d < 0 then d := d + 1440; end if;
+      return d;
+    end if;
+  end if;
+  m := p_route -> 'minutes' ->> p_stop;
+  if m ~ '^\d+$' then return m::int; end if;
+  return null;
+end;
+$$;
+
 -- 3) VENTA EN BOLETERÍA ----------------------------------------------------------------------------
 -- p_people: [{"name": "...", "doc": "..."}] uno por asiento (opcionales). El precio y los horarios salen SIEMPRE de lo publicado en el panel
 -- (tarifas por parada y horario de paso por parada): p_price se conserva solo por compatibilidad y no se usa.
@@ -195,7 +218,9 @@ begin
   if p_date > v_now::date + greatest(v_ahead, 60) then raise exception 'DATOS:Todavía no se vende para esa fecha.'; end if;
   -- se vende hasta 15 minutos después de que el coche pasa por la parada donde sube (horario de paso del panel).
   -- si esa parada todavía no tiene horario de paso cargado, se vende mientras el coche no haya llegado a destino (hasta 8 h)
-  v_mins := case when p_from = 0 then 0 else (v_route -> 'minutes' ->> (v_stops ->> p_from))::int end;
+  v_mins := public.stop_offset(v_route, p_time, v_stops ->> p_from, p_from);
+  if v_mins = -1 then raise exception 'DATOS:Ese coche no entra en %.', v_stops ->> p_from; end if;
+  if public.stop_offset(v_route, p_time, v_stops ->> p_to, p_to) = -1 then raise exception 'DATOS:Ese coche no entra en %.', v_stops ->> p_to; end if;
   if v_now > v_dep + (case when v_mins is not null then make_interval(mins => v_mins + 15) else interval '8 hours' end) then raise exception 'DATOS:Ese coche ya pasó por esa parada.'; end if;
   if (public.trip_info(p_route, p_date, p_time) ->> 'closed')::boolean then raise exception 'CERRADA:Esa salida está cerrada.'; end if;
 
