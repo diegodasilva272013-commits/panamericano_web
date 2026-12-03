@@ -173,9 +173,12 @@ Cómo se activa:
 
 Qué ve el público: solo los viajes en curso y los que salen en las próximas 3 horas, con el número interno del coche, su última posición y las paradas hechas. Nunca la patente, el IMEI, la velocidad ni las alertas (las tablas siguen cerradas; entra solo por dos funciones de lectura).
 
+- **Avisos de la empresa:** demoras (con minutos), cortes de ruta, desvíos, accidentes, coche averiado o detenido esperando. Se ven arriba de todo en el inicio, marcados en cada viaje afectado, dentro del viaje y en el mapa (si el guarda marcó dónde está). Los publica el guarda desde el coche (`/guarda` → Avisos) o la administración (ERP → Operación → **Avisos a pasajeros**: para una salida, para un servicio o para todos). Vencen solos (12 h por defecto) o cuando alguien los da por resueltos. El público nunca ve quién los publicó.
+- **Dónde se sube:** cada parada muestra el lugar exacto donde para el colectivo y un botón «Cómo llegar» (Google Maps). Se carga en el panel → Viajes → **Paradas: dónde se sube** (texto y, opcional, el link de Google Maps o las coordenadas). Si una parada es boletería y no se cargó nada, se usa la dirección de la boletería. Lo que no está cargado no se muestra: nunca se inventa un lugar.
+
 ## Boletería (`/boleteria`), boletos con código y cupos externos
 
-- **Vendedores:** cada vendedor entra en `/boleteria` con su usuario y contraseña y vende los pasajes que suben en su boletería. Los usuarios se crean en ERP → Boletería → Vendedores.
+- **Vendedores:** cada vendedor entra en `/boleteria` con su usuario y contraseña y vende los pasajes que suben en su boletería. Los usuarios se crean en ERP → Boletería → Vendedores y guardas.
 - **Venta:** a la izquierda están las salidas del día que pasan por esa boletería, en los dos sentidos, con la hora en que pasa cada coche y los asientos libres. A la derecha, el plano del coche, el destino con su hora de llegada, el pasajero (nombre y DNI opcionales) y el cobro. El sistema propone los mejores asientos libres y se cobra con Enter.
 - **Todo sale del panel:** el precio es la tarifa publicada (Horarios → el servicio → Datos del servicio → Tarifas por parada) y las horas de paso y llegada salen de **"Horario de paso por salida"**, en el mismo lugar: la hora a la que cada coche pasa por cada parada, tal cual la pasa la empresa (una fila por salida). Si un coche no entra en una parada se escribe `no` y la boletería no lo ofrece ni vende ahí. Lo que se edita y publica ahí es lo que usa la boletería. Si un tramo no tiene tarifa publicada, el vendedor escribe el precio por asiento: la tarifa publicada siempre manda, y el precio escrito queda marcado "a mano" con el nombre del vendedor y la hora (se ve en la caja y en Ventas de boletería del ERP). Una parada sin horario cargado se muestra como "sin horario cargado".
 - **Qué coches paran en cada parada:** no todos los coches de un servicio paran en todas las paradas (por ejemplo, el de las 13:15 a La Quiaca no entra en Purmamarca). En "Horario de paso por salida" se escribe `no` en la parada donde un coche NO entra, y entonces la web (buscador de horarios y reservas), la boletería y la base solo lo ofrecen en las paradas donde sí entra.
@@ -188,9 +191,21 @@ Qué ve el público: solo los viajes en curso y los que salen en las próximas 3
 - **Cupos externos** (ERP → Boletería → Cupos externos): se apartan asientos de una salida para una plataforma que vende afuera y se devuelven los que no vendió.
 - **Tiempo real:** todo usa la misma tabla de asientos. Lo vendido por la web, por cualquier boletería o apartado para una plataforma se descuenta en todos lados y la base impide vender dos veces el mismo asiento.
 
+## A bordo: la app del guarda (`/guarda`)
+
+Para el celular del guarda (se puede "Agregar a pantalla de inicio"). Entra con usuario y contraseña de **guarda** (ERP → Boletería → Vendedores y guardas → Crear un usuario → "Guarda"), elige el viaje que está haciendo (aparecen desde 3 horas antes de la salida hasta 1 hora después de la llegada) y tiene cinco secciones abajo:
+
+- **Vender:** arriba dice por qué parada va el coche (según el horario de paso publicado; se puede cambiar). Muestra cuántos asientos quedan libres desde ahí, el plano con los ocupados en ese momento, adónde puede bajar el pasajero (solo paradas donde ese coche entra) con hora de llegada y precio. Se toca un asiento, se cobra en efectivo (calcula el vuelto), con QR de Mercado Pago (cuando esté activado) o con Mercado Pago anotando el número de operación. El boleto queda en la pantalla con su QR (el pasajero lo fotografía), se puede mandar por WhatsApp o imprimir si hay impresora conectada. El asiento queda vendido al instante en la web y en todas las boleterías (misma base, misma regla que impide vender dos veces).
+- **Pasajeros:** la lista del coche agrupada por parada donde suben (web, boleterías, a bordo y cupos), con nombre, DNI y hasta dónde van. Se marca «Subió» a cada uno. Las reservas de la web sin pagar se marcan en rojo ("Cobrar").
+- **Controlar:** escanea con la cámara el QR del boleto (o se escribe el código, o el de una reserva de la web `PB-…`) y dice si es válido para ese viaje, falso, anulado o de otro viaje.
+- **Avisos:** demora (minutos), corte, desvío, accidente, coche averiado, detenido esperando u otro, con lugar, mensaje y la ubicación del celular. Lo ven los pasajeros en `/envivo` al instante.
+- **Caja:** lo que vendió ese guarda hoy (efectivo y Mercado Pago), con anulación de sus boletos durante el viaje.
+
+A bordo solo se vende el viaje en curso. **Hace falta señal para vender** (es lo que garantiza que el asiento no se venda dos veces): en una zona sin cobertura la app avisa y deshabilita el cobro hasta que vuelva.
+
 Cómo se activa:
 
-1. En Supabase → SQL Editor ejecutar `supabase/boleteria.sql` (después de `pagos.sql`).
+1. En Supabase → SQL Editor ejecutar `supabase/boleteria.sql` (después de `pagos.sql`), o directamente `supabase/actualizar-base.sql`.
 2. En Vercel cargar `SUPABASE_SERVICE_ROLE_KEY` (la clave de servicio **nueva**). Hace falta para crear usuarios de vendedores y para los pagos online.
 3. En el panel, en cada servicio: cargar **Tarifas por parada** y **Horario de paso por parada**, y publicar.
 4. Para el QR de Mercado Pago en el mostrador y para cobrar en la web: ver `docs/guia-mercadopago-para-el-dueno.md`.

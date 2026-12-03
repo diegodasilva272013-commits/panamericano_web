@@ -35,6 +35,31 @@ export function setContent(remote) {
 }
 setContent(null);
 
+// ---- dónde se sube en cada parada ----
+// Ubicación del mapa: coordenadas "-23.57, -65.39" o un link de Google Maps (se toman las coordenadas que trae).
+// Un link corto (maps.app.goo.gl) no trae coordenadas: se usa tal cual para "Cómo llegar".
+export function parseMapRef(v) {
+  const s = String(v || "").trim();
+  if (!s) return null;
+  const m = /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/.exec(s) || /(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/.exec(s);
+  if (m) {
+    const lat = Number(m[1]), lng = Number(m[2]);
+    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng, href: `https://www.google.com/maps/search/?api=1&query=${lat},${lng}` };
+  }
+  return /^https?:\/\//i.test(s) ? { lat: null, lng: null, href: s } : null;
+}
+const normName = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\*$/, "").replace(/^terminal\s+/, "").replace(/^jujuy$/, "san salvador de jujuy").trim();
+// Lo publicado por la empresa para esa parada: dónde se sube y cómo llegar. Si la parada no tiene nada cargado pero es una
+// boletería con dirección, se usa esa dirección. Nunca se inventa un lugar: sin datos, devuelve vacío.
+export function stopInfo(name, content = CONTENT) {
+  const e = (content?.paradas || []).find((p) => normName(p.name) === normName(name));
+  const bol = (content?.boleterias || []).find((b) => normName(b.name) === normName(name));
+  const where = String(e?.where || "").trim() || String(bol?.sub || "").trim();
+  const ref = parseMapRef(e?.map);
+  const href = ref?.href || (where ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${where}, ${name}, Jujuy`)}` : null);
+  return { where, href, lat: ref?.lat ?? null, lng: ref?.lng ?? null, exact: !!ref };
+}
+
 // ---- consultas de horarios ----
 // ¿Esa salida entra en esa parada? Cada servicio tiene una lista de paradas, pero no todos los coches paran en todas:
 // en el panel (Horario de paso por salida) se marca con "no" la parada donde un coche NO entra.

@@ -30,12 +30,12 @@ export function vendedores(ctx) {
       h("div", { class: "kpis kpis--sm" },
         kpi({ label: "Vendedores activos", value: String(list.filter((s) => s.active).length), sub: `${list.length} en total` }),
         ...[...byBol.entries()].slice(0, 4).map(([k, v]) => kpi({ label: `Hoy · ${k}`, value: money(v.total), sub: `${v.n} boleto${v.n === 1 ? "" : "s"}` }))),
-      table({ label: "Vendedores", empty: "Todavía no hay vendedores. Tocá «Crear un vendedor».", rows: list, onRow: (s) => form(s), cols: [
+      table({ label: "Vendedores", empty: "Todavía no hay vendedores ni guardas. Tocá «Crear un usuario».", rows: list, onRow: (s) => form(s), cols: [
         { h: "Vendedor", c: (s) => h("span", {}, h("strong", {}, s.name), h("small", { class: "sub block mono" }, s.username)) },
-        { h: "Boletería", c: (s) => s.boleteria },
+        { h: "Dónde vende", c: (s) => (s.role === "guarda" ? h("span", {}, "A bordo", h("small", { class: "sub block" }, "guarda")) : s.boleteria) },
         { h: "Estado", c: (s) => chip(s.active ? "Activo" : "Sin acceso", s.active ? "ok" : "off") },
         { h: "Alta", c: (s) => fmtDay(String(s.created_at).slice(0, 10)) }] }),
-      h("p", { class: "hint" }, "Cada vendedor entra en ", h("a", { href: "/boleteria", target: "_blank", rel: "noopener" }, location.host + "/boleteria"), " con su usuario y contraseña, y vende los pasajes que suben en su boletería. Lo que vende se descuenta al instante de la web y de las otras boleterías."));
+      h("p", { class: "hint" }, "Cada vendedor entra en ", h("a", { href: "/boleteria", target: "_blank", rel: "noopener" }, location.host + "/boleteria"), " con su usuario y contraseña, y vende los pasajes que suben en su boletería. Los guardas entran en ", h("a", { href: "/guarda", target: "_blank", rel: "noopener" }, location.host + "/guarda"), " desde el celular y venden a bordo. Lo que se vende en un lado se descuenta al instante de la web y de todos los demás."));
   };
   async function load() {
     const [s, t] = await Promise.all([
@@ -51,7 +51,8 @@ export function vendedores(ctx) {
     const f = {
       name: input({ label: "Nombre y apellido", value: s?.name || "", required: true, max: 60 }),
       user: input({ label: "Usuario para entrar", value: s?.username || "", placeholder: "por ejemplo: ana.tilcara", hint: "En minúsculas, sin espacios." }),
-      bol: input({ label: "Boletería", options: bols.map((b) => [b, b]), value: s?.boleteria || bols[0] }),
+      role: input({ label: "Qué hace", options: [["boleteria", "Vende en una boletería (mostrador)"], ["guarda", "Guarda: vende y controla a bordo, desde el celular"]], value: s?.role || "boleteria" }),
+      bol: input({ label: "Boletería", options: bols.map((b) => [b, b]), value: s?.boleteria && s.boleteria !== "A bordo" ? s.boleteria : bols[0] }),
       pass: input({ label: isNew ? "Contraseña" : "Nueva contraseña (opcional)", value: isNew ? genPass() : "", hint: isNew ? "Generada al azar: anotala y pasásela al vendedor. Se puede cambiar." : "Dejalo vacío para no cambiarla." }),
     };
     if (!isNew) { f.user.input.disabled = true; }
@@ -67,29 +68,32 @@ export function vendedores(ctx) {
       if ((isNew || pass) && pass.length < 8) return f.pass.error("Al menos 8 caracteres.");
       busy = true; save.disabled = true;
       try {
-        if (isNew) await staffApi({ action: "create", username, password: pass, name, boleteria: f.bol.get() });
+        const role = f.role.get() === "guarda" ? "guarda" : "boleteria", boleteria = role === "guarda" ? "A bordo" : f.bol.get();
+        if (isNew) await staffApi({ action: "create", username, password: pass, name, boleteria, role });
         else {
-          const { error } = await sb.from("staff").update({ name, boleteria: f.bol.get(), active: active.checked }).eq("user_id", s.user_id);
+          const { error } = await sb.from("staff").update({ name, boleteria, role, active: active.checked }).eq("user_id", s.user_id);
           if (error) throw error;
           if (pass) await staffApi({ action: "password", user_id: s.user_id, password: pass });
         }
         dr.close(); await load();
         if (isNew) await confirmBox(h("div", {}, h("h3", {}, "Vendedor creado"), h("p", {}, "Pasale estos datos para entrar:"),
-          h("p", { class: "mono" }, `Dirección: ${location.host}/boleteria`), h("p", { class: "mono" }, `Usuario: ${username}`), h("p", { class: "mono" }, `Contraseña: ${pass}`)), "Listo", false);
+          h("p", { class: "mono" }, `Dirección: ${location.host}/${f.role.get() === "guarda" ? "guarda" : "boleteria"}`), h("p", { class: "mono" }, `Usuario: ${username}`), h("p", { class: "mono" }, `Contraseña: ${pass}`)), "Listo", false);
         else toast(pass ? "Datos y contraseña actualizados." : "Vendedor actualizado.", "ok");
       } catch (x) { toast(why(x), "err", 8000); busy = false; save.disabled = false; }
-    } }, f.name.el, f.user.el, f.bol.el, f.pass.el,
+    } }, f.name.el, f.user.el, f.role.el, f.bol.el, f.pass.el,
       !isNew && h("label", { class: "check" }, active, h("span", {}, "Puede entrar y vender")),
       h("div", { class: "payform__act" }, save));
-    const dr = drawer({ title: isNew ? "Crear un vendedor" : s.name, sub: isNew ? "Usuario y contraseña para vender en el mostrador" : `${s.username}@ · ${s.boleteria}`, body: fm });
+    const syncRole = () => { f.bol.el.hidden = f.role.get() === "guarda"; };
+    f.role.input.addEventListener("change", syncRole); syncRole();
+    const dr = drawer({ title: isNew ? "Crear un vendedor o guarda" : s.name, sub: isNew ? "Usuario y contraseña para vender en el mostrador o a bordo" : `${s.username}@ · ${s.role === "guarda" ? "guarda, a bordo" : s.boleteria}`, body: fm });
     f.name.input.focus();
   }
 
   ctx.viewUpdate = () => {};
   load();
-  return h("div", { class: "page" }, pageHead("Vendedores", "Usuarios de boletería: cada uno vende desde su boletería con los mismos asientos que la web.",
+  return h("div", { class: "page" }, pageHead("Vendedores y guardas", "Usuarios para vender: en el mostrador de una boletería o a bordo (guardas), con los mismos asientos que la web.",
     h("a", { class: "btn btn--ghost", href: "/boleteria", target: "_blank", rel: "noopener" }, icon("external", 18), "Abrir la boletería"),
-    h("button", { type: "button", class: "btn btn--primary", onclick: () => form(null) }, icon("plus", 18), "Crear un vendedor")), out);
+    h("button", { type: "button", class: "btn btn--primary", onclick: () => form(null) }, icon("plus", 18), "Crear un usuario")), out);
 }
 
 /* =========================================================== CUPOS EXTERNOS */
@@ -282,4 +286,83 @@ export function ventas(ctx) {
   return h("div", { class: "page" }, pageHead("Ventas de boletería", "Todo lo que se vendió en los mostradores: quién, cuándo, en qué boletería, cuánto y cómo pagó.",
     h("button", { type: "button", class: "btn btn--ghost", onclick: csv }, icon("descargar", 18), "Exportar a Excel")),
     h("div", { class: "tools no-print" }, f.from.el, f.to.el, f.bol.el, f.who.el, f.state.el, f.q.el), out);
+}
+
+/* =========================================================== AVISOS A PASAJEROS */
+// Demoras, desvíos, cortes de ruta, accidentes, coche averiado o detenido. Los publica la administración (acá) o el guarda
+// desde el coche (/guarda). Los pasajeros los ven en /envivo apenas se publican; vencen solos o cuando se dan por resueltos.
+export const NOTICE_KINDS = [["demora", "Demora"], ["corte", "Corte de ruta"], ["desvio", "Desvío"], ["accidente", "Accidente en la ruta"], ["averia", "Coche averiado"], ["detenido", "Coche detenido, esperando"], ["otro", "Otro aviso"]];
+const kindLabel = (k) => (NOTICE_KINDS.find((x) => x[0] === k) || [, k])[1];
+export function avisos(ctx) {
+  const out = h("div", { class: "vstack" });
+  let list = [];
+  const routes = () => ctx.data().content.routes || [];
+  const target = (n) => {
+    if (!n.route) return "Todos los servicios";
+    const name = routeName(ctx.data().content, n.route).replace(/\*/g, "");
+    return [name, n.time ? `salida ${n.time}` : "todas las salidas", n.date ? fmtDay(String(n.date).slice(0, 10)) : ""].filter(Boolean).join(" · ");
+  };
+  const stamp = (ts) => new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Jujuy", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(ts));
+  const fill = () => {
+    const live = list.filter((n) => n.active);
+    put(out,
+      h("div", { class: "kpis kpis--sm" },
+        kpi({ label: "Avisos vigentes", value: String(live.length), sub: live.length ? "los ven los pasajeros en /envivo" : "no hay avisos para los pasajeros", tone: live.length ? "warn" : undefined }),
+        kpi({ label: "Últimos 3 días", value: String(list.length), sub: "vigentes y resueltos" })),
+      table({ label: "Avisos", empty: "No hubo avisos en los últimos 3 días.", rows: list, onRow: (n) => (n.active ? resolve(n) : null), cols: [
+        { h: "Aviso", c: (n) => h("span", {}, h("strong", {}, kindLabel(n.kind) + (n.delay_min ? ` · ${n.delay_min} min` : "")), h("small", { class: "sub block" }, [n.place, n.message].filter(Boolean).join(" · ") || "—")) },
+        { h: "Para", c: (n) => target(n) },
+        { h: "Publicó", c: (n) => h("span", {}, n.author || "—", h("small", { class: "sub block" }, stamp(n.updated_at || n.created_at))) },
+        { h: "Estado", c: (n) => (n.active ? chip("Vigente", "warn") : chip(n.resolved_at ? "Resuelto" : "Vencido", "off")) }] }),
+      h("p", { class: "hint" }, "Los pasajeros ven los avisos vigentes en ", h("a", { href: "/envivo", target: "_blank", rel: "noopener" }, location.host + "/envivo"), ". Los guardas también los publican desde el coche. Tocá un aviso vigente para darlo por resuelto."));
+  };
+  async function load() {
+    const { data, error } = await sb.rpc("notice_list", { p_days: 3 });
+    if (error) { put(out, h("div", { class: "empty" }, h("strong", {}, why(error)))); return; }
+    list = data || []; fill();
+  }
+  async function resolve(n) {
+    const ok = await confirmBox(h("div", {}, h("h3", {}, `${kindLabel(n.kind)}: ¿ya se resolvió?`), h("p", {}, `${target(n)}. Deja de verse en /envivo.`)), "Dar por resuelto", "Volver");
+    if (!ok) return;
+    const { error } = await sb.rpc("notice_resolve", { p_id: n.id });
+    if (error) toast(why(error), "err"); else { toast("Aviso resuelto.", "ok"); load(); }
+  }
+  function form() {
+    const rs = routes();
+    const f = {
+      kind: input({ label: "Qué pasa", options: NOTICE_KINDS, value: "demora" }),
+      delay: input({ label: "Minutos de demora", type: "number", min: 1, maxv: 1440, inputmode: "numeric", value: "20" }),
+      scope: input({ label: "Para quién", options: [["all", "Todos los servicios"], ["route", "Un servicio (todas sus salidas)"], ["trip", "Una salida"]], value: "trip" }),
+      route: input({ label: "Servicio", options: rs.map((r) => [r.id, `${routeName(ctx.data().content, r.id).replace(/\*/g, "")} (${(r.times || []).length} salidas)`]), value: rs[0]?.id }),
+      time: input({ label: "Salida", options: [] }),
+      date: input({ label: "Día", type: "date", value: todayJ() }),
+      place: input({ label: "Dónde (opcional)", placeholder: "por ejemplo: Ruta 9 a la altura de Volcán", max: 120 }),
+      msg: input({ label: "Mensaje para los pasajeros", long: true, rows: 3, max: 280, placeholder: "Corto y claro: qué pasa y qué tienen que hacer." }),
+      hours: input({ label: "Se ve durante", options: [["2", "2 horas"], ["6", "6 horas"], ["12", "12 horas"], ["24", "1 día"], ["48", "2 días"]], value: "12" }),
+    };
+    const times = () => { const r = rs.find((x) => x.id === f.route.get()); f.time.input.replaceChildren(...(r?.times || []).map((t) => h("option", { value: t }, t))); };
+    const sync = () => { const sc = f.scope.get(); f.route.el.hidden = sc === "all"; f.time.el.hidden = f.date.el.hidden = sc !== "trip"; f.delay.el.hidden = f.kind.get() !== "demora"; };
+    f.route.input.addEventListener("change", times); f.scope.input.addEventListener("change", sync); f.kind.input.addEventListener("change", sync);
+    times(); sync();
+    let busy = false;
+    const save = h("button", { type: "submit", class: "btn btn--primary" }, "Publicar el aviso");
+    const fm = h("form", { class: "payform payform--flat", novalidate: true, onsubmit: async (e) => {
+      e.preventDefault(); if (busy) return;
+      const sc = f.scope.get(), kind = f.kind.get();
+      busy = true; save.disabled = true;
+      const { error } = await sb.rpc("notice_post", {
+        p_route: sc === "all" ? null : f.route.get(), p_date: sc === "trip" ? f.date.get() : null, p_time: sc === "trip" ? f.time.get() : null,
+        p_kind: kind, p_delay: kind === "demora" ? Number(f.delay.get()) || null : null, p_place: f.place.get(), p_message: f.msg.get(),
+        p_lat: null, p_lng: null, p_hours: Number(f.hours.get()) });
+      busy = false; save.disabled = false;
+      if (error) { toast(why(error), "err", 7000); return; }
+      dr.close(); toast("Aviso publicado: ya lo ven los pasajeros en /envivo.", "ok"); load();
+    } }, f.kind.el, f.delay.el, f.scope.el, f.route.el, f.date.el, f.time.el, f.place.el, f.msg.el, f.hours.el, h("div", { class: "payform__act" }, save));
+    const dr = drawer({ title: "Publicar un aviso", sub: "Lo ven los pasajeros en /envivo al instante", body: fm });
+  }
+  ctx.viewUpdate = () => {};
+  load();
+  return h("div", { class: "page" }, pageHead("Avisos a pasajeros", "Demoras, cortes de ruta, desvíos, accidentes o un coche detenido: lo que publiques acá lo ven los pasajeros en la app En vivo.",
+    h("a", { class: "btn btn--ghost", href: "/envivo", target: "_blank", rel: "noopener" }, icon("external", 18), "Ver En vivo"),
+    h("button", { type: "button", class: "btn btn--primary", onclick: form }, icon("plus", 18), "Publicar un aviso")), out);
 }

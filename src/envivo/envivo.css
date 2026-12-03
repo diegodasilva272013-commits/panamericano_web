@@ -204,3 +204,32 @@ img{display:block;max-width:100%;height:auto}
   .split__detail .fine{text-align:left;margin-left:0}
   .page.is-split .simbar{top:58px}
 }
+
+/* avisos de la empresa (demoras, cortes, desvíos, accidentes, coche averiado o detenido) */
+.alerts{display:grid;gap:10px;margin:0 0 22px}
+.alerts__h{font:700 19px var(--f-display);letter-spacing:-.02em}
+.alert{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:start;padding:14px 14px 13px;border-radius:14px;background:#fff6e0;box-shadow:inset 0 0 0 1.5px #d99a00;color:#3b2900}
+.alert[data-k=corte],.alert[data-k=accidente],.alert[data-k=averia]{background:#fde9e7;box-shadow:inset 0 0 0 1.5px var(--red);color:#5e0d09}
+.alert__ic{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:#f0b429;color:#2b1d00}
+.alert[data-k=corte] .alert__ic,.alert[data-k=accidente] .alert__ic,.alert[data-k=averia] .alert__ic{background:var(--red);color:#fff}
+.alert__t{font-size:16.5px;line-height:1.3}
+.alert__t strong{font:700 17px var(--f-display);letter-spacing:-.01em}
+.alert__m{margin-top:4px;font-size:15.5px}
+.alert__s{margin-top:6px;font-size:13px;opacity:.78;font-variant-numeric:tabular-nums}
+.alerts--trip{margin:16px 0 0}
+.trip__flag{display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 10px;border-radius:10px;background:#fff1cc;color:#4a3300;font-weight:700;font-size:14.5px}
+.trip__flag[data-k=corte],.trip__flag[data-k=accidente],.trip__flag[data-k=averia]{background:#fde1de;color:var(--red-ink)}
+.trip__flag span{min-width:0}
+
+/* dónde se sube */
+.board-at{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:10px;max-width:520px;padding:10px 12px;border-radius:12px;background:rgba(28,24,19,.06);font-size:15px}
+.board-at>.ic{color:var(--red)}
+.board-at>span{flex:1;min-width:12ch}
+.board-at a{display:inline-flex;align-items:center;gap:4px;font-weight:700;color:var(--red-ink);text-decoration:underline;text-underline-offset:3px;min-height:32px}
+.stop__where{display:block;margin-top:3px;font-size:13.5px;color:var(--muted);line-height:1.35}
+.stop__where b{color:var(--ink);font-weight:600}
+.stop__go{display:inline-block;margin-left:8px;font-weight:700;color:var(--red-ink);text-decoration:underline;text-underline-offset:3px;padding:4px 0}
+
+/* aviso en el mapa */
+.evm-alert__dot{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--red);color:#fff;font:800 15px var(--f-display);box-shadow:0 0 0 3px #fff,0 2px 8px rgba(0,0,0,.35)}
+.home>.alerts{margin:22px 0 0}

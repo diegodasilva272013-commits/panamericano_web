@@ -114,6 +114,10 @@ export const DEFAULT_CONTENT = {
 
   boardImage: { src: "/img/bus-negro.avif", alt: "Ómnibus Panamericano negro y amarillo" },
 
+  // Dónde se sube en cada parada (el punto exacto donde para el colectivo). Se edita en el panel: "Paradas: dónde se sube".
+  // [{ name: "Tilcara", where: "Terminal de Tilcara, sobre la ruta", map: "link de Google Maps o -23.57, -65.39" }]
+  paradas: [],
+
   boleterias: [
     { name: "San Salvador de Jujuy", tel: "388 464-0178", sub: "Terminal · Puesto del Marqués 605" },
     { name: "Tilcara", tel: "388 464-0179" },

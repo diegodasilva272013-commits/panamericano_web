@@ -24,15 +24,17 @@ export async function handle({ sb, token, body }) {
   const passOk = pass.length >= 8 && pass.length <= 72;
 
   if (b.action === "create") {
-    const username = String(b.username || "").trim().toLowerCase(), name = String(b.name || "").trim().slice(0, 60), boleteria = String(b.boleteria || "").trim().slice(0, 60);
+    const username = String(b.username || "").trim().toLowerCase(), name = String(b.name || "").trim().slice(0, 60);
+    const role = b.role === "guarda" ? "guarda" : "boleteria";                        // guarda: vende y controla a bordo
+    const boleteria = role === "guarda" ? "A bordo" : String(b.boleteria || "").trim().slice(0, 60);
     if (!USER.test(username)) return [400, { error: "datos", message: "El usuario va en minúsculas, sin espacios (3 a 30 letras, números, punto o guion)." }];
     if (name.length < 2 || !boleteria) return [400, { error: "datos", message: "Completá el nombre y la boletería." }];
     if (!passOk) return [400, { error: "datos", message: "La contraseña tiene que tener al menos 8 caracteres." }];
     const { data: dup } = await sb.from("staff").select("user_id").eq("username", username).maybeSingle();
     if (dup) return [409, { error: "existe", message: "Ese usuario ya existe. Elegí otro." }];
-    const { data: made, error } = await sb.auth.admin.createUser({ email: `${username}@${STAFF_DOMAIN}`, password: pass, email_confirm: true, user_metadata: { name, boleteria } });
+    const { data: made, error } = await sb.auth.admin.createUser({ email: `${username}@${STAFF_DOMAIN}`, password: pass, email_confirm: true, user_metadata: { name, boleteria, role } });
     if (error || !made?.user) return [400, { error: "auth", message: /registered|exists/i.test(error?.message || "") ? "Ese usuario ya existe. Elegí otro." : "No se pudo crear el usuario." }];
-    const { error: e2 } = await sb.from("staff").insert({ user_id: made.user.id, username, name, boleteria, active: true });
+    const { error: e2 } = await sb.from("staff").insert({ user_id: made.user.id, username, name, boleteria, role, active: true });
     if (e2) { await sb.auth.admin.deleteUser(made.user.id); return [500, { error: "interno", message: "No se pudo guardar el vendedor." }]; }
     return [200, { ok: true, user_id: made.user.id, username }];
   }

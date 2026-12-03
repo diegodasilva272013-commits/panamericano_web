@@ -1,11 +1,12 @@
 import { h, field, check, group, groupAside, listEditor, imageField, confirmBox, toast, icon, undoToast, hooks, plainErr } from "./ui.js";
 import { listHistory, withDefaults, bookingSummary } from "./api.js";
+import { parseMapRef } from "../scripts/data.js";
 import { heroVideoTool } from "./hero-video.js";
 import { busesSection, reservationsSection, routeBookingFields, countSeats } from "./reservas.js";
 
 // los datos viejos pueden no tener todas las claves: se comparan ya completados con los valores por defecto
 const normData = (d) => strip(withDefaults(structuredClone(d ?? {})));
-export const KEY2SEC = { hero: "hero", texts: "textos", site: "contacto", routes: "horarios", destinations: "destinos", gallery: "galeria", boardImage: "galeria", services: "galeria", boleterias: "contacto", faq: "contacto", buses: "coches", booking: "coches" };
+export const KEY2SEC = { hero: "hero", texts: "textos", site: "contacto", routes: "horarios", destinations: "destinos", gallery: "galeria", boardImage: "galeria", services: "galeria", boleterias: "contacto", paradas: "paradas", faq: "contacto", buses: "coches", booking: "coches" };
 const changedIds = (a, b) => { const s = new Set(); for (const k of Object.keys(KEY2SEC)) if (JSON.stringify(a?.[k]) !== JSON.stringify(b?.[k])) s.add(KEY2SEC[k]); return [...s]; };
 const get = (o, path) => path.split(".").reduce((a, k) => (a == null ? a : a[k]), o);
 const set = (o, path, v) => { const ks = path.split("."); const last = ks.pop(); ks.reduce((a, k) => (a[k] ??= {}), o)[last] = v; };
@@ -531,6 +532,32 @@ function contactSection({ draft, dirty: baseDirty }) {
       field({ label: "Código del asistente de voz", help: "Es el código que identifica al asistente que atiende las llamadas desde la web. No lo cambies si no estás seguro.", value: site.agentId, mono: true, onInput: (v) => { site.agentId = v.trim(); dirty(); } })));
 }
 
+/* ---------- paradas: dónde se sube ---------- */
+function stopsInfoSection({ draft, dirty }) {
+  if (!Array.isArray(draft.paradas)) draft.paradas = [];
+  const get = (n) => draft.paradas.find((p) => normPlace(p.name) === normPlace(n));
+  const set = (n, k, v) => {
+    let e = get(n);
+    if (!e) { e = { name: n, where: "", map: "" }; draft.paradas.push(e); }
+    e[k] = v;
+    const keep = draft.paradas.filter((p) => String(p.where || "").trim() || String(p.map || "").trim());
+    draft.paradas.splice(0, draft.paradas.length, ...keep);
+    dirty();
+  };
+  const places = placeList(draft).filter((p) => !/^perico$/i.test(p));
+  return h("div", { class: "stack" }, group("Dónde se sube en cada parada",
+    "Lo ven los pasajeros en la app En vivo y los guardas: el lugar exacto donde para el colectivo, con un botón «Cómo llegar». Si una parada es boletería y no cargás nada, se usa la dirección de la boletería (Contacto). Lo que dejes vacío no se muestra.",
+    ...places.map((n) => {
+      const e = get(n) || {}, bol = (draft.boleterias || []).find((b) => normPlace(b.name) === normPlace(n));
+      return h("div", { class: "stopinfo" }, h("h3", { class: "stopinfo__t" }, n),
+        h("div", { class: "grid2" },
+          field({ label: "Dónde se sube", value: e.where || "", placeholder: bol?.sub || "por ejemplo: Terminal, dársena 4 · o: frente a la plaza, sobre la ruta", hint: bol?.sub && !e.where ? `Si lo dejás vacío se muestra: ${bol.sub}` : "", onInput: (v) => set(n, "where", v) }),
+          field({ label: "Ubicación en el mapa (opcional)", value: e.map || "", mono: true, placeholder: "link de Google Maps o -23.5776, -65.3944",
+            help: "En Google Maps, mantené apretado el punto exacto donde para el colectivo, tocá «Compartir» y pegá el link acá. También podés pegar las coordenadas.",
+            validate: (v) => (!v.trim() || parseMapRef(v) ? "" : "Pegá un link de Google Maps o las coordenadas (por ejemplo -23.5776, -65.3944)."), onInput: (v) => set(n, "map", v.trim()) })));
+    })));
+}
+
 /* ---------- preguntas ---------- */
 function faqSection({ draft, dirty }) {
   return h("div", { class: "stack" }, group("Preguntas frecuentes", "Se despliegan en la sección \"Lo que conviene saber\".",
@@ -618,6 +645,7 @@ export const SECTIONS = [
   { id: "textos", label: "Textos de la web", group: "La web", desc: "Menú, títulos y frases de cada parte de la web.", help: ["Buscá la parte de la web que querés cambiar.", "Escribí el texto nuevo.", "Guardá y publicá."], render: textsSection },
   { id: "horarios", label: "Horarios de salida", group: "Viajes", desc: "Las salidas que ve el pasajero. Tocá una hora para cambiarla.", help: ["Buscá el servicio en la lista.", "Tocá una hora para cambiarla o quitarla. Para sumar, escribí la hora abajo (podés pegar varias).", "En \"Correr o copiar horarios\" podés correr todas las horas, copiarlas de otro servicio o poner los días de todas.", "Guardá y publicá. Si te equivocás, tocá \"Deshacer\"."], render: routesSection },
   { id: "destinos", label: "Destinos", group: "Viajes", desc: "Los lugares a los que viaja la empresa.", help: ["Elegí la foto con \"Cambiar imagen\": se achica sola.", "Corregí el nombre y la descripción.", "El nombre tiene que ser igual a una parada de Horarios.", "Guardá y publicá."], render: destinationsSection },
+  { id: "paradas", label: "Paradas: dónde se sube", group: "Viajes", desc: "El lugar exacto donde para el colectivo en cada parada.", help: ["Buscá la parada.", "Escribí dónde se sube (terminal, dársena, esquina) y, si querés, pegá la ubicación de Google Maps.", "Guardá y publicá: lo ven los pasajeros en En vivo."], render: stopsInfoSection },
   { id: "galeria", label: "Fotos", group: "Contenido", desc: "Fotos de la galería animada y de \"A bordo\".", help: ["Cambiá una foto con \"Cambiar imagen\": se achica sola.", "La galería necesita 6, 9, 12 o 15 fotos.", "Guardá y publicá."], render: together(gallerySection, boardSection) },
   { id: "contacto", label: "Contacto y preguntas", group: "Contenido", desc: "Teléfonos, WhatsApp, boleterías y preguntas frecuentes.", help: ["Corregí el dato que cambió.", "Los números se revisan solos al salir del campo.", "Guardá y publicá."], render: together(contactSection, faqSection) },
   { id: "reservas", label: "Reservas", group: "Reservas", desc: "Quién reservó cada asiento, por día y por salida.", help: ["Elegí el día y la salida.", "Las reservas nuevas de la web llegan como \"Pendiente\": tocá Confirmar cuando hables con la persona.", "Para reservar por teléfono, tocá los asientos libres del plano y cargá los datos.", "Los cambios de esta pantalla se guardan al instante: no hace falta publicar."], render: reservationsSection },

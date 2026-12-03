@@ -46,6 +46,12 @@ drop policy if exists "vendedor ve su fila" on public.staff;
 create policy "vendedor ve su fila" on public.staff for select to authenticated using (user_id = auth.uid() or public.is_admin());
 drop policy if exists "admin maneja vendedores" on public.staff;
 create policy "admin maneja vendedores" on public.staff for all to authenticated using (public.is_admin()) with check (public.is_admin());
+-- rol: vendedor de mostrador (boletería) o guarda (vende y controla a bordo, en el coche)
+alter table public.staff add column if not exists role text not null default 'boleteria';
+alter table public.staff drop constraint if exists staff_role_check;
+alter table public.staff add constraint staff_role_check check (role in ('boleteria', 'guarda'));
+-- el guarda marca a cada pasajero cuando sube al coche
+alter table public.reservations add column if not exists boarded_at timestamptz;
 
 -- quién vende: un vendedor activo, o un administrador (que puede vender desde cualquier boletería)
 create or replace function public.bol_seller(p_boleteria text default null) returns jsonb language plpgsql stable security definer set search_path = public as
@@ -53,9 +59,9 @@ $$
 declare s staff;
 begin
   select * into s from staff where user_id = auth.uid() and active;
-  if found then return jsonb_build_object('user_id', s.user_id, 'name', s.name, 'boleteria', s.boleteria, 'admin', false); end if;
+  if found then return jsonb_build_object('user_id', s.user_id, 'name', s.name, 'boleteria', s.boleteria, 'admin', false, 'role', s.role); end if;
   if public.is_admin() then
-    return jsonb_build_object('user_id', auth.uid(), 'name', 'Administración', 'boleteria', coalesce(nullif(btrim(p_boleteria), ''), 'Administración'), 'admin', true);
+    return jsonb_build_object('user_id', auth.uid(), 'name', 'Administración', 'boleteria', coalesce(nullif(btrim(p_boleteria), ''), 'Administración'), 'admin', true, 'role', 'admin');
   end if;
   raise exception 'PERMISO:Tu usuario no tiene permiso para vender. Pedile acceso a la administración.';
 end;
@@ -197,6 +203,7 @@ $$
 declare
   v_me jsonb := public.bol_seller(p_boleteria);
   v_bol text := v_me ->> 'boleteria';
+  v_guard boolean := (v_me ->> 'role') = 'guarda'; v_end int;
   v_data jsonb; v_route jsonb; v_stops jsonb; v_n int; v_buses jsonb; v_bus jsonb; v_valid text[];
   v_now timestamp := public.jujuy_now(); v_dep timestamp; v_seat text; v_i int;
   v_fares jsonb; v_pa numeric; v_pb numeric; v_fare numeric; v_manual boolean := false;
@@ -213,7 +220,8 @@ begin
   v_n := jsonb_array_length(v_stops);
   if p_from is null or p_to is null or p_from < 0 or p_to >= v_n or p_from >= p_to then raise exception 'DATOS:El tramo elegido no es válido.'; end if;
   -- cada vendedor vende los pasajes que suben en su boletería
-  if not (v_me ->> 'admin')::boolean and lower(btrim(v_stops ->> p_from)) <> lower(btrim(v_bol)) then
+  -- (el guarda vende a bordo: el pasajero sube donde esté el coche, así que no se limita a una boletería)
+  if not (v_me ->> 'admin')::boolean and not v_guard and lower(btrim(v_stops ->> p_from)) <> lower(btrim(v_bol)) then
     raise exception 'PERMISO:Desde la boletería de % solo se venden pasajes que suben en %.', v_bol, v_bol;
   end if;
   v_ahead := coalesce((v_data -> 'booking' ->> 'daysAhead')::int, 60);
@@ -223,9 +231,15 @@ begin
   -- se vende hasta 15 minutos después de que el coche pasa por la parada donde sube (horario de paso del panel).
   -- si esa parada todavía no tiene horario de paso cargado, se vende mientras el coche no haya llegado a destino (hasta 8 h)
   v_mins := public.stop_offset(v_route, p_time, v_stops ->> p_from, p_from);
-  if v_mins = -1 then raise exception 'DATOS:Ese coche no entra en %.', v_stops ->> p_from; end if;
-  if public.stop_offset(v_route, p_time, v_stops ->> p_to, p_to) = -1 then raise exception 'DATOS:Ese coche no entra en %.', v_stops ->> p_to; end if;
-  if v_now > v_dep + (case when v_mins is not null then make_interval(mins => v_mins + 15) else interval '8 hours' end) then raise exception 'DATOS:Ese coche ya pasó por esa parada.'; end if;
+  if v_mins = -1 and not v_guard then raise exception 'DATOS:Ese coche no entra en %.', v_stops ->> p_from; end if;
+  v_end := public.stop_offset(v_route, p_time, v_stops ->> p_to, p_to);
+  if v_end = -1 then raise exception 'DATOS:Ese coche no entra en %.', v_stops ->> p_to; end if;
+  if v_guard then
+    -- a bordo: solo el viaje en curso (desde 3 h antes de salir hasta 1 h después de la llegada prevista a donde baja)
+    if v_now < v_dep - interval '3 hours' or v_now > v_dep + make_interval(mins => coalesce(v_end, 480) + 60) then
+      raise exception 'DATOS:Ese viaje no está en curso. A bordo se venden pasajes solo durante el viaje.';
+    end if;
+  elsif v_now > v_dep + (case when v_mins is not null then make_interval(mins => v_mins + 15) else interval '8 hours' end) then raise exception 'DATOS:Ese coche ya pasó por esa parada.'; end if;
   if (public.trip_info(p_route, p_date, p_time) ->> 'closed')::boolean then raise exception 'CERRADA:Esa salida está cerrada.'; end if;
 
   v_buses := coalesce(nullif(v_data -> 'buses', '[]'::jsonb), public.default_buses());
@@ -275,7 +289,7 @@ begin
   if not v_pending then
     insert into payments (code, kind, amount, method, ref, note, boleteria)
     values (v_code, 'cobro', v_total, case when p_method = 'efectivo' then 'efectivo' else 'mercadopago' end, left(btrim(coalesce(p_ref, '')), 60),
-            'Boletería ' || v_bol || ' · ' || (v_me ->> 'name') || case when p_method = 'mp_local' then ' · Mercado Pago del local' else '' end, v_bol);
+            case when v_guard then 'A bordo · ' else 'Boletería ' || v_bol || ' · ' end || (v_me ->> 'name') || case when p_method = 'mp_local' then ' · Mercado Pago del local' else '' end, v_bol);
     for v_rid in select id from reservations where code = v_code order by seat loop
       t := public.ticket_issue(v_rid, v_fare, case when p_method = 'efectivo' then 'efectivo' else 'mercadopago' end, v_bol);
       v_tickets := v_tickets || public.ticket_json(t);
@@ -332,8 +346,9 @@ begin
   if t.voided_at is not null then raise exception 'ESTADO:Ese boleto ya estaba anulado.'; end if;
   if not (v_me ->> 'admin')::boolean then
     if t.boleteria <> v_me ->> 'boleteria' then raise exception 'PERMISO:Ese boleto es de otra boletería.'; end if;
+    if (v_me ->> 'role') = 'guarda' and t.issued_by is distinct from auth.uid() then raise exception 'PERMISO:Ese boleto lo vendió otra persona. Pedíselo a la administración.'; end if;
     if (t.issued_at at time zone 'America/Argentina/Jujuy')::date <> v_now::date then raise exception 'PERMISO:Solo se anulan en boletería los boletos emitidos hoy. Pedíselo a la administración.'; end if;
-    if v_now > t.trip_date::timestamp + (t.trip_time || ':00')::interval then raise exception 'PERMISO:Ese coche ya salió. Pedíselo a la administración.'; end if;
+    if (v_me ->> 'role') <> 'guarda' and v_now > t.trip_date::timestamp + (t.trip_time || ':00')::interval then raise exception 'PERMISO:Ese coche ya salió. Pedíselo a la administración.'; end if;
   end if;
   update tickets set voided_at = now(), voided_by = auth.uid(), void_reason = btrim(p_reason) where id = t.id;
   update reservations set status = 'cancelada' where id = t.reservation_id;
@@ -361,6 +376,15 @@ create or replace function public.bol_day(p_date date default null, p_boleteria 
 $$
 declare v_me jsonb := public.bol_seller(p_boleteria); v_d date := coalesce(p_date, public.jujuy_now()::date); v_bol text := v_me ->> 'boleteria';
 begin
+  if (v_me ->> 'role') = 'guarda' then
+    return jsonb_build_object(
+      'date', v_d, 'boleteria', v_bol, 'guard', true,
+      'tickets', coalesce((select jsonb_agg(public.ticket_json(t) order by t.issued_at desc) from tickets t
+                            where t.issued_by = auth.uid() and (t.issued_at at time zone 'America/Argentina/Jujuy')::date = v_d), '[]'::jsonb),
+      'cash', coalesce((select jsonb_object_agg(method, total) from (
+                 select method, sum(price) as total from tickets
+                  where issued_by = auth.uid() and voided_at is null and (issued_at at time zone 'America/Argentina/Jujuy')::date = v_d group by method) x), '{}'::jsonb));
+  end if;
   return jsonb_build_object(
     'date', v_d, 'boleteria', v_bol,
     'tickets', coalesce((select jsonb_agg(public.ticket_json(t) order by t.issued_at desc) from tickets t
@@ -451,6 +475,171 @@ begin
 end;
 $$;
 
+-- 8) A BORDO: el guarda ve quién viaja, controla boletos y marca a cada pasajero cuando sube ----------------
+-- Lista del coche: todos los asientos ocupados de esa salida (web, boletería, a bordo y cupos), por parada donde suben.
+create or replace function public.guard_manifest(p_route text, p_date date, p_time text) returns jsonb language plpgsql stable security definer set search_path = public as
+$$
+declare v_me jsonb := public.bol_seller();
+begin
+  return jsonb_build_object(
+    'closed', exists (select 1 from closed_trips c where c.route_id = p_route and c.trip_date = p_date and (c.trip_time is null or c.trip_time = p_time)),
+    'passengers', coalesce((select jsonb_agg(jsonb_build_object(
+        'id', r.id, 'seat', r.seat, 'from', r.from_idx, 'to', r.to_idx, 'from_name', r.from_name, 'to_name', r.to_name,
+        'name', r.passenger_name, 'doc', r.passenger_doc, 'source', r.source, 'status', r.status, 'sale', r.code, 'channel', r.boleteria,
+        'ticket', (select t.code from tickets t where t.reservation_id = r.id and t.voided_at is null limit 1),
+        'boarded_at', r.boarded_at)
+        order by r.from_idx, nullif(regexp_replace(r.seat, '\D', '', 'g'), '')::int nulls last, r.seat)
+      from reservations r
+      where r.route_id = p_route and r.trip_date = p_date and r.trip_time = p_time and r.status <> 'cancelada'
+        and not (r.status = 'pendiente' and r.hold_expires_at is not null and r.hold_expires_at < now())), '[]'::jsonb));
+end;
+$$;
+
+-- Marcar (o desmarcar) que el pasajero subió.
+create or replace function public.guard_board(p_id uuid, p_on boolean default true) returns jsonb language plpgsql security definer set search_path = public as
+$$
+declare v_me jsonb := public.bol_seller(); r reservations;
+begin
+  update reservations set boarded_at = case when p_on then coalesce(boarded_at, now()) else null end
+   where id = p_id and status = 'confirmada' returning * into r;
+  if not found then raise exception 'DATOS:Ese pasajero no tiene el pasaje pago o la reserva no existe.'; end if;
+  return jsonb_build_object('id', r.id, 'seat', r.seat, 'boarded_at', r.boarded_at);
+end;
+$$;
+
+-- Controlar un boleto (código XXXX-XXXX-XXXX del QR) o una reserva de la web (PB-XXXXXX) para el viaje del guarda.
+create or replace function public.guard_check(p_code text, p_route text, p_date date, p_time text) returns jsonb language plpgsql stable security definer set search_path = public as
+$$
+declare v_me jsonb := public.bol_seller(); v_code text := upper(btrim(coalesce(p_code, ''))); t tickets; v_ok boolean; v jsonb;
+begin
+  -- el QR trae la dirección completa de /verificar (…/verificar?c=CODIGO): se toma solo el código
+  if v_code ~ '[?&]C=' then v_code := substring(v_code from '[?&]C=([A-Z0-9-]+)'); end if;
+  v_code := regexp_replace(coalesce(v_code, ''), '[^A-Z0-9-]', '', 'g');
+  if v_code ~ '^[A-Z0-9]{4}-?[A-Z0-9]{4}-?[A-Z0-9]{4}$' then
+    v_code := substr(replace(v_code, '-', ''), 1, 4) || '-' || substr(replace(v_code, '-', ''), 5, 4) || '-' || substr(replace(v_code, '-', ''), 9, 4);
+    select * into t from tickets where code = v_code;
+    if not found then return jsonb_build_object('kind', 'ticket', 'valid', false, 'reason', 'no_existe', 'code', v_code); end if;
+    v_ok := right(t.code, 4) = public.ticket_sig(replace(left(t.code, 9), '-', ''), public.ticket_payload(t));
+    select jsonb_build_array(jsonb_build_object('id', r.id, 'seat', r.seat, 'from_name', r.from_name, 'to_name', r.to_name, 'name', r.passenger_name, 'doc', r.passenger_doc, 'status', r.status, 'boarded_at', r.boarded_at))
+      into v from reservations r where r.id = t.reservation_id;
+    return jsonb_build_object('kind', 'ticket', 'code', t.code,
+      'valid', v_ok and t.voided_at is null and t.route_id = p_route and t.trip_date = p_date and t.trip_time = p_time,
+      'reason', case when not v_ok then 'firma' when t.voided_at is not null then 'anulado'
+                     when t.route_id <> p_route or t.trip_date <> p_date or t.trip_time <> p_time then 'otro_viaje' else 'ok' end,
+      'trip', jsonb_build_object('route', t.route_id, 'date', t.trip_date, 'time', t.trip_time), 'seats', coalesce(v, '[]'::jsonb));
+  end if;
+  if v_code ~ '^PB-[A-Z0-9]{6}$' then
+    select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'seat', r.seat, 'from_name', r.from_name, 'to_name', r.to_name, 'name', r.passenger_name, 'doc', r.passenger_doc,
+             'status', r.status, 'boarded_at', r.boarded_at) order by r.seat), '[]'::jsonb)
+      into v from reservations r where r.code = v_code and r.route_id = p_route and r.trip_date = p_date and r.trip_time = p_time and r.status <> 'cancelada';
+    if jsonb_array_length(v) = 0 then
+      return jsonb_build_object('kind', 'reserva', 'code', v_code, 'valid', false,
+        'reason', case when exists (select 1 from reservations where code = v_code and status <> 'cancelada') then 'otro_viaje' else 'no_existe' end, 'seats', '[]'::jsonb);
+    end if;
+    return jsonb_build_object('kind', 'reserva', 'code', v_code,
+      'valid', not exists (select 1 from jsonb_array_elements(v) x where x ->> 'status' <> 'confirmada'),
+      'reason', case when exists (select 1 from jsonb_array_elements(v) x where x ->> 'status' <> 'confirmada') then 'sin_pagar' else 'ok' end, 'seats', v);
+  end if;
+  return jsonb_build_object('kind', 'desconocido', 'valid', false, 'reason', 'formato', 'code', v_code, 'seats', '[]'::jsonb);
+end;
+$$;
+
+-- 9) AVISOS A PASAJEROS: demoras, desvíos, cortes de ruta, accidentes, coche averiado o detenido ---------------
+-- Los publica el guarda desde el coche (para su viaje) o la administración desde el ERP (para un viaje, un servicio o para todos).
+-- El público los ve en /envivo. Vencen solos (12 h por defecto) o cuando alguien los da por resueltos.
+create table if not exists public.trip_notices (
+  id          uuid primary key default gen_random_uuid(),
+  route_id    text,                     -- null: aviso para todos los servicios
+  trip_date   date,                     -- null: todos los días (mientras esté vigente)
+  trip_time   text,                     -- null: todas las salidas de ese servicio
+  kind        text not null check (kind in ('demora', 'desvio', 'corte', 'accidente', 'averia', 'detenido', 'otro')),
+  delay_min   int check (delay_min between 0 and 1440),
+  place       text not null default '',
+  message     text not null default '',
+  lat         double precision check (lat between -90 and 90),
+  lng         double precision check (lng between -180 and 180),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  created_by  uuid,
+  author      text not null default '',
+  expires_at  timestamptz not null default now() + interval '12 hours',
+  resolved_at timestamptz,
+  resolved_by uuid
+);
+create index if not exists trip_notices_vivos_idx on public.trip_notices (expires_at) where resolved_at is null;
+alter table public.trip_notices enable row level security;
+drop policy if exists "admin ve avisos" on public.trip_notices;
+create policy "admin ve avisos" on public.trip_notices for select to authenticated using (public.is_admin());
+
+create or replace function public.notice_json(n trip_notices, p_private boolean default false) returns jsonb language sql stable as
+$$
+  select jsonb_build_object('id', n.id, 'route', n.route_id, 'date', n.trip_date, 'time', n.trip_time, 'kind', n.kind, 'delay_min', n.delay_min,
+    'place', n.place, 'message', n.message, 'lat', n.lat, 'lng', n.lng, 'created_at', n.created_at, 'updated_at', n.updated_at, 'expires_at', n.expires_at)
+    || case when p_private then jsonb_build_object('author', n.author, 'resolved_at', n.resolved_at,
+         'active', n.resolved_at is null and n.expires_at > now()) else '{}'::jsonb end;
+$$;
+
+-- Publicar un aviso. Si ya hay uno vigente del mismo tipo para el mismo viaje, se actualiza (no se repite).
+create or replace function public.notice_post(p_route text, p_date date, p_time text, p_kind text, p_delay int default null, p_place text default '',
+  p_message text default '', p_lat double precision default null, p_lng double precision default null, p_hours int default 12)
+returns jsonb language plpgsql security definer set search_path = public as
+$$
+declare v_me jsonb := public.bol_seller(); v_route jsonb; n trip_notices; v_place text := left(btrim(coalesce(p_place, '')), 120); v_msg text := left(btrim(coalesce(p_message, '')), 280);
+begin
+  if p_kind is null or p_kind not in ('demora', 'desvio', 'corte', 'accidente', 'averia', 'detenido', 'otro') then raise exception 'DATOS:Elegí qué pasó.'; end if;
+  if p_route is null and not (v_me ->> 'admin')::boolean then raise exception 'PERMISO:Los avisos para todos los servicios los publica la administración.'; end if;
+  if (v_me ->> 'role') = 'guarda' and (p_date is null or p_time is null) then raise exception 'DATOS:Elegí el viaje del aviso.'; end if;
+  if p_route is not null then
+    select r into v_route from site_content c, jsonb_array_elements(coalesce(c.data -> 'routes', '[]'::jsonb)) r where c.id = 'main' and r ->> 'id' = p_route limit 1;
+    if v_route is null then raise exception 'DATOS:Ese servicio no existe.'; end if;
+    if p_time is not null and not (coalesce(v_route -> 'times', '[]'::jsonb) ? p_time) then raise exception 'DATOS:Ese horario no existe.'; end if;
+  end if;
+  if p_kind = 'demora' and (p_delay is null or p_delay < 1 or p_delay > 1440) then raise exception 'DATOS:Escribí cuántos minutos de demora.'; end if;
+  if p_delay is not null and (p_delay < 0 or p_delay > 1440) then raise exception 'DATOS:La demora va de 0 a 1440 minutos.'; end if;
+  if p_kind = 'otro' and v_msg = '' then raise exception 'DATOS:Escribí el aviso.'; end if;
+  if (p_lat is null) <> (p_lng is null) or (p_lat is not null and (p_lat not between -90 and 90 or p_lng not between -180 and 180)) then raise exception 'DATOS:La ubicación no es válida.'; end if;
+  if p_hours is null or p_hours < 1 or p_hours > 72 then raise exception 'DATOS:El aviso dura entre 1 y 72 horas.'; end if;
+  update trip_notices set delay_min = p_delay, place = v_place, message = v_msg, lat = coalesce(p_lat, lat), lng = coalesce(p_lng, lng),
+         updated_at = now(), author = v_me ->> 'name', expires_at = now() + make_interval(hours => p_hours)
+   where resolved_at is null and expires_at > now() and kind = p_kind
+     and route_id is not distinct from p_route and trip_date is not distinct from p_date and trip_time is not distinct from p_time
+  returning * into n;
+  if not found then
+    insert into trip_notices (route_id, trip_date, trip_time, kind, delay_min, place, message, lat, lng, created_by, author, expires_at)
+    values (p_route, p_date, p_time, p_kind, p_delay, v_place, v_msg, p_lat, p_lng, auth.uid(), v_me ->> 'name', now() + make_interval(hours => p_hours))
+    returning * into n;
+  end if;
+  return public.notice_json(n, true);
+end;
+$$;
+
+create or replace function public.notice_resolve(p_id uuid) returns jsonb language plpgsql security definer set search_path = public as
+$$
+declare v_me jsonb := public.bol_seller(); n trip_notices;
+begin
+  update trip_notices set resolved_at = now(), resolved_by = auth.uid(), updated_at = now() where id = p_id and resolved_at is null returning * into n;
+  if not found then raise exception 'DATOS:Ese aviso ya no está vigente.'; end if;
+  return public.notice_json(n, true);
+end;
+$$;
+
+-- Lo que ve el público: solo los avisos vigentes, sin quién los publicó.
+create or replace function public.public_notices() returns jsonb language sql stable security definer set search_path = public as
+$$
+  select coalesce(jsonb_agg(public.notice_json(n) order by n.created_at desc), '[]'::jsonb) from trip_notices n
+   where n.resolved_at is null and n.expires_at > now() and (n.trip_date is null or n.trip_date >= public.jujuy_now()::date - 1);
+$$;
+
+-- Para el ERP y el guarda: los de los últimos días, vigentes y resueltos, con quién los publicó.
+create or replace function public.notice_list(p_days int default 3) returns jsonb language plpgsql stable security definer set search_path = public as
+$$
+declare v_me jsonb := public.bol_seller();
+begin
+  return coalesce((select jsonb_agg(public.notice_json(n, true) order by (n.resolved_at is null and n.expires_at > now()) desc, n.created_at desc)
+    from trip_notices n where n.created_at > now() - make_interval(days => greatest(1, least(coalesce(p_days, 3), 60)))), '[]'::jsonb);
+end;
+$$;
+
 -- 6) PERMISOS ------------------------------------------------------------------------------------------
 revoke all on function public.bol_seller(text), public.bol_me(), public.bol_sell(text, date, text, int, int, text[], jsonb, numeric, text, text, text),
   public.bol_issue(text), public.bol_cancel_pending(text), public.bol_void(text, text), public.bol_reprint(text), public.bol_day(date, text),
@@ -459,6 +648,12 @@ grant execute on function public.bol_me(), public.bol_sell(text, date, text, int
   public.bol_issue(text), public.bol_cancel_pending(text), public.bol_void(text, text), public.bol_reprint(text), public.bol_day(date, text),
   public.quota_assign(text, date, text, text, int, text[], text), public.quota_release(text, text[]) to authenticated;
 grant execute on function public.ticket_verify(text) to anon, authenticated;
+revoke all on function public.guard_manifest(text, date, text), public.guard_board(uuid, boolean), public.guard_check(text, text, date, text),
+  public.notice_post(text, date, text, text, int, text, text, double precision, double precision, int), public.notice_resolve(uuid), public.notice_list(int) from public, anon;
+grant execute on function public.guard_manifest(text, date, text), public.guard_board(uuid, boolean), public.guard_check(text, text, date, text),
+  public.notice_post(text, date, text, text, int, text, text, double precision, double precision, int), public.notice_resolve(uuid), public.notice_list(int) to authenticated;
+revoke all on function public.public_notices() from public;
+grant execute on function public.public_notices() to anon, authenticated;
 grant select on public.staff to authenticated;
 grant select on public.tickets to authenticated;
 grant insert, update, delete on public.staff to authenticated;
@@ -467,6 +662,7 @@ grant insert, update, delete on public.staff to authenticated;
 -- Supabase le da por defecto permisos de tabla a quien no inició sesión; lo único que protegía estas tablas eran las reglas
 -- por fila (que devuelven vacío). Se le quitan igual: sin usuario, no se toca nada de lo que tenga datos personales o plata.
 -- La web pública no las usa directo: va por funciones (reservar, ver asientos ocupados, verificar un boleto) y por el contenido.
+revoke all on public.trip_notices from anon;
 revoke all on public.staff, public.tickets, public.reservations, public.payments, public.expenses, public.closed_trips, public.admins, public.site_content_history from anon;
 do $$
 begin
