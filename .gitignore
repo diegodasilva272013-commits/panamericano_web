@@ -9,3 +9,5 @@ assets-src/**/*.mp4
 .env
 .env.*
 !.env.example
+
+.vercel

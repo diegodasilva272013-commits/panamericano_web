@@ -39,6 +39,8 @@ export function createCore({ env, fetch: doFetch = fetch, rpc, now = () => Date.
     mp: !!(env.MP_ACCESS_TOKEN && env.MP_WEBHOOK_SECRET && site),
     talo: !!(env.TALO_USER_ID && env.TALO_CLIENT_ID && env.TALO_CLIENT_SECRET && env.TALO_WEBHOOK_KEY && site),
   });
+  // Modo prueba de Mercado Pago (MP_MODE=test): todo cobro queda rotulado PRUEBA en caja y en la bitácora, para no confundirlo con ventas reales.
+  const mpTest = String(env.MP_MODE || "").toLowerCase() === "test";
   const out = (status, json) => ({ status, json });
   const log = async (provider, kind, ref, ok, detail, payload) => {
     try { await rpc("pay_log", { p_provider: provider, p_kind: kind, p_ref: String(ref ?? ""), p_ok: ok, p_detail: String(detail || "").slice(0, 500), p_payload: payload ?? null }); } catch { /* la bitácora nunca rompe el cobro */ }
@@ -85,7 +87,7 @@ export function createCore({ env, fetch: doFetch = fetch, rpc, now = () => Date.
     if (ctx.total == null) return out(422, { error: "sin_tarifa", message: "Esta reserva no tiene tarifa cargada. Confirmala con la boletería." });
     const due = Math.round((Number(ctx.total) - Number(ctx.paid || 0)) * 100) / 100;
     if (!(due > 0)) return out(409, { error: "estado", message: "Esa reserva ya está paga." });
-    const title = `Pasaje ${ctx.from} → ${ctx.to} · ${String(ctx.date).slice(0, 10)} ${ctx.time} h`;
+    const title = `${method === "mp" && mpTest ? "PRUEBA · " : ""}Pasaje ${ctx.from} → ${ctx.to} · ${String(ctx.date).slice(0, 10)} ${ctx.time} h`;
     const expMs = ctx.expires ? new Date(ctx.expires).getTime() : null;
 
     const open = await rpc("pay_order_open", { p_code: code, p_provider: method === "mp" ? "mercadopago" : "talo" });
@@ -141,7 +143,7 @@ export function createCore({ env, fetch: doFetch = fetch, rpc, now = () => Date.
     if (!(await rpc("pay_context", { p_code: code }))) { await log("mercadopago", "aviso", p.id, false, `reserva ${code} inexistente`); return { applied: false }; }
     if (p.currency_id && p.currency_id !== "ARS") { await log("mercadopago", "revision", p.id, false, `moneda ${p.currency_id}`); return { applied: false }; }
     const amount = Number(p.transaction_amount), refunded = Number(p.transaction_amount_refunded || 0);
-    const note = `Mercado Pago${p.payment_method_id ? " · " + p.payment_method_id : ""}`;
+    const note = `${mpTest ? "PRUEBA · " : ""}Mercado Pago${p.payment_method_id ? " · " + p.payment_method_id : ""}`;
     const st = String(p.status || "");
     let res = null;
     if (st === "approved" || st === "refunded" || st === "charged_back") {
@@ -150,7 +152,7 @@ export function createCore({ env, fetch: doFetch = fetch, rpc, now = () => Date.
       const back = st === "approved" ? refunded : (refunded || amount);
       if (back > 0) await rpc("pay_sync_refund", { p_code: code, p_provider: "mercadopago", p_base_ref: String(p.id), p_refunded: back, p_method: "mercadopago" });
     }
-    await log("mercadopago", "aviso", p.id, true, `estado ${st} · ${code} · ${amount}${res?.inserted === false ? " (ya registrado)" : ""}${res?.needs_refund ? " · REQUIERE DEVOLUCIÓN" : ""}`);
+    await log("mercadopago", "aviso", p.id, true, `${mpTest ? "PRUEBA · " : ""}estado ${st} · ${code} · ${amount}${res?.inserted === false ? " (ya registrado)" : ""}${res?.needs_refund ? " · REQUIERE DEVOLUCIÓN" : ""}`);
     return { applied: !!res?.inserted, res };
   }
 
