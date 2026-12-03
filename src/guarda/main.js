@@ -5,6 +5,9 @@
 //  · Controlar: escanea el QR del boleto (o escribe el código, o el de una reserva de la web) y ve si es válido.
 //  · Avisos: informa demoras, cortes, desvíos, accidentes o si el coche está averiado o detenido; lo ven los pasajeros en /envivo.
 //  · Caja: lo que vendió él.
+//  · Sin señal se vende igual: la venta queda guardada en el celular (y el asiento marcado como ocupado) y se sube sola
+//    cuando vuelve la señal; ahí se emite el boleto real. Si mientras tanto ese asiento se vendió en otro lado, la base le da
+//    al pasajero otro libre del mismo tramo y la app lo avisa.
 import { createClient } from "@supabase/supabase-js";
 import { SUPABASE } from "../scripts/config.js";
 import { mergeContent, stopInfo } from "../scripts/data.js";
@@ -23,6 +26,13 @@ const setText = (n, t) => { if (n.textContent !== t) n.textContent = t; };
 const clock = (ms) => new Intl.DateTimeFormat("es-AR", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(ms));
 const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60_000); return m < 1 ? "recién" : m < 60 ? `hace ${m} min` : `hace ${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`; };
 const store = { get: (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* sin almacenamiento */ } } };
+const jget = (k, d) => { try { return JSON.parse(store.get(k)) ?? d; } catch { return d; } };
+const jset = (k, v) => store.set(k, v == null ? "" : JSON.stringify(v));
+const isNet = (e) => /fetch|network|Failed|abort|Load failed/i.test(String(e?.message || e || ""));
+// ventas hechas sin señal, esperando subir (quedan en el celular aunque se cierre la app)
+const QKEY = "pm-guarda-cola", CKEY = (k) => "pm-guarda-cache-" + k;
+const queue = () => jget(QKEY, []);
+const setQueue = (q) => jset(QKEY, q);
 
 function why(e) {
   const m = String(e?.message || e || "");
@@ -65,17 +75,26 @@ async function boot() {
   if (!sb) { app.replaceChildren(h("main", { class: "gd-entry" }, h("h1", {}, "Falta conectar la base de datos."))); return; }
   const { data } = await sb.auth.getSession();
   if (!data.session) return loginScreen();
-  try { S.me = await rpc("bol_me"); } catch (e) { await sb.auth.signOut(); return loginScreen(why(e)); }
+  const cached = jget("pm-guarda-yo", null);
+  try { S.me = await rpc("bol_me"); jset("pm-guarda-yo", { ...S.me, uid: data.session.user.id }); }
+  catch (e) {
+    // sin señal al abrir: se sigue con lo último que se guardó de este mismo usuario
+    if (isNet(e) && cached?.uid === data.session.user.id) S.me = cached;
+    else { await sb.auth.signOut(); return loginScreen(why(e)); }
+  }
   if (S.me.role === "boleteria") { await sb.auth.signOut(); return loginScreen("Tu usuario es de boletería: entrá en /boleteria. Para vender a bordo, la administración tiene que darte usuario de guarda."); }
-  const { data: row } = await sb.from("site_content").select("data").eq("id", "main").maybeSingle();
-  S.content = mergeContent(structuredClone(DEFAULT_CONTENT), row?.data || {});
+  let remote = null;
+  try { const { data: row, error } = await sb.from("site_content").select("data").eq("id", "main").maybeSingle(); if (!error && row?.data) { remote = row.data; jset("pm-guarda-contenido", remote); } } catch { /* sin señal */ }
+  S.content = mergeContent(structuredClone(DEFAULT_CONTENT), remote || jget("pm-guarda-contenido", {}));
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw-guarda.js", { scope: "/guarda" }).catch(() => {});
   api("/api/pay/config").then((r) => { S.mp = !!r.json?.mp; if (S.trip) render(); });
-  addEventListener("online", () => { S.online = true; refresh(); });
+  addEventListener("online", () => { S.online = true; syncQueue().then(() => refresh()); });
   addEventListener("offline", () => { S.online = false; render(); });
   const saved = store.get(TRIP_KEY), trips = activeTrips(S.content.routes, Date.now());
   const t = trips.find((x) => x.key === saved);
   if (t) openTrip(t); else pickTrip();
-  setInterval(() => { if (S.trip && !document.hidden && !document.querySelector(".modal")) refresh(true); }, POLL_MS);
+  setInterval(() => { if (S.trip && !document.hidden && !document.querySelector(".modal")) syncQueue().then(() => refresh(true)); }, POLL_MS);
+  syncQueue();
 }
 
 // ---------------------------------------------------------------- elegir el viaje
@@ -99,7 +118,8 @@ const todayIso = () => new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format
 function openTrip(t) {
   S.trip = t; store.set(TRIP_KEY, t.key);
   S.from = currentStop(t, Date.now());
-  S.info = null; S.manifest = null; S.notices = [];
+  const c = jget(CKEY(t.key), null);
+  S.info = c?.info || null; S.manifest = c?.manifest || null; S.at = c?.at || 0; S.notices = [];
   draft = newDraft();
   shell(); refresh();
 }
@@ -117,7 +137,7 @@ const TABS = [["vender", "Vender", "reservas"], ["pasajeros", "Pasajeros", "user
 function shell() {
   const t = S.trip;
   els = {
-    net: h("p", { class: "gd-net", role: "status", hidden: true }, "Sin señal: no se puede vender hasta que vuelva la conexión."),
+    net: h("p", { class: "gd-net", role: "status", hidden: true }),
     where: h("select", { class: "gd-where__sel", "aria-label": "Parada por la que va el coche", onchange: (e) => { S.from = Number(e.target.value); draft = newDraft(); render(); } }),
     body: h("main", { class: "gd-main" }),
     nav: h("nav", { class: "gd-nav", "aria-label": "Secciones" }, ...TABS.map(([k, l, ic]) => h("button", { type: "button", "data-t": k, onclick: () => { S.tab = k; render(); if (k === "caja") loadCaja(); } }, icon(ic, 22), h("span", {}, l)))),
@@ -140,8 +160,11 @@ async function refresh(quiet = false) {
     sb.rpc("guard_manifest", args).then((r) => (r.error ? null : r.data), () => null),
     sb.rpc("notice_list", { p_days: 2 }).then((r) => r.data || [], () => []),
   ]);
+  // la señal se mide de verdad: con señal débil el celular dice "conectado" aunque no llegue nada
+  S.online = !!info || (navigator.onLine && S.online && !!man);
   if (info) { S.info = info; S.at = Date.now(); }
   if (man) S.manifest = man;
+  if (info || man) jset(CKEY(t.key), { info: S.info, manifest: S.manifest, at: S.at });
   S.notices = nots.filter((n) => n.route === t.routeId && (!n.time || n.time === t.time) && (!n.date || String(n.date).slice(0, 10) === t.date));
   // si el asiento elegido se vendió en otro lado mientras tanto, se avisa
   if (draft?.seats.length && S.info && draft.to != null) {
@@ -156,7 +179,7 @@ async function refresh(quiet = false) {
 // ---------------------------------------------------------------- pintar
 function render() {
   if (!S.trip || !els.body) return;
-  els.net.hidden = S.online;
+  paintNet();
   const served = servedStops(S.trip).filter((s) => s.idx < stopsOf(S.trip.route).length - 1);
   if (!served.some((s) => s.idx === S.from)) S.from = served.filter((s) => s.idx <= S.from).at(-1)?.idx ?? 0;
   els.where.replaceChildren(...served.map((s) => h("option", { value: s.idx, selected: s.idx === S.from }, `${short(s.name)}${passTime(S.trip, s.idx) ? " · " + passTime(S.trip, s.idx) : ""}`)));
@@ -179,7 +202,8 @@ function renderSell() {
   if (!dests.length) { els.body.replaceChildren(h("div", { class: "gd-empty" }, h("strong", {}, "El coche ya está llegando al final del recorrido."))); return; }
   if (draft.to == null || !dests.some((d) => d.idx === draft.to)) { draft.to = dests.at(-1).idx; draft.seats = []; }
   const b = draft.to, bus = busFor(t.route, S.content.buses), st = stopsOf(t.route);
-  const free = seatList(bus).filter((s) => freeIn(info.taken, s, a, b));
+  const taken = takenNow();
+  const free = seatList(bus).filter((s) => freeIn(taken, s, a, b));
   draft.seats = draft.seats.filter((s) => free.includes(s));
   const fare = fareOf(t.route, a, b);
   const typed = Number(String(draft.price).replace(/\./g, "").replace(",", ".")) || 0;
@@ -222,11 +246,12 @@ function renderSell() {
   const go = h("button", { type: "submit", class: "btn btn--primary gd-go" });
   function upd() {
     const u = fare ?? (Number(String(draft.price).replace(/\./g, "").replace(",", ".")) || 0), tot = u * draft.seats.length;
-    setText(go, !draft.seats.length ? "Tocá un asiento libre" : !(u > 0) ? "Escribí el precio" : draft.method === "mp_local" && !draft.ref ? "Escribí el n° de operación" : `Cobrar ${money(tot)}`);
+    const off = !S.online;
+    setText(go, !draft.seats.length ? "Tocá un asiento libre" : !(u > 0) ? "Escribí el precio" : draft.method === "mp_local" && !draft.ref ? "Escribí el n° de operación" : off && draft.method === "mp_qr" ? "Sin señal: cobrá en efectivo" : off ? `Cobrar ${money(tot)} sin señal` : `Cobrar ${money(tot)}`);
     const r = Number(draft.received) || 0;
     setText(change, r ? (r >= tot ? money(r - tot) : "falta " + money(tot - r)) : "—");
     change.classList.toggle("is-bad", r > 0 && r < tot);
-    go.disabled = !S.online || !draft.seats.length || !(tot > 0) || (draft.method === "mp_local" && !draft.ref);
+    go.disabled = !draft.seats.length || !(tot > 0) || (draft.method === "mp_local" && !draft.ref) || (!S.online && draft.method === "mp_qr");
   }
   upd();
   const form = h("form", { class: "gd-sell", onsubmit: (e) => { e.preventDefault(); sell(); } },
@@ -244,15 +269,80 @@ async function sell() {
   if (fare == null && !(typed > 0)) { toast("Escribí el precio del pasaje.", "err"); return; }
   busy = true;
   const go = els.body.querySelector(".gd-go"); if (go) { go.disabled = true; setText(go, "Cobrando…"); }
+  const args = { p_route: t.routeId, p_date: t.date, p_time: t.time, p_from: a, p_to: b, p_seats: draft.seats,
+    p_people: draft.people.map((p) => ({ name: p.name.trim(), doc: p.doc.trim() })), p_price: fare == null ? typed : null, p_method: draft.method, p_ref: draft.ref || "" };
   try {
-    const r = await rpc("bol_sell", {
-      p_route: t.routeId, p_date: t.date, p_time: t.time, p_from: a, p_to: b, p_seats: draft.seats,
-      p_people: draft.people.map((p) => ({ name: p.name.trim(), doc: p.doc.trim() })), p_price: fare == null ? typed : null,
-      p_method: draft.method, p_ref: draft.ref || "", p_boleteria: null,
-    });
-    if (r.pending) await qrFlow(r); else await sold(r.tickets);
+    if (!S.online && draft.method !== "mp_qr") await soldOffline(args, fare ?? typed);
+    else {
+      try {
+        const r = await rpc("bol_sell", { ...args, p_boleteria: null });
+        if (r.pending) await qrFlow(r); else await sold(r.tickets);
+      } catch (e) {
+        if (isNet(e) && draft.method !== "mp_qr") { S.online = false; await soldOffline(args, fare ?? typed); }
+        else throw e;
+      }
+    }
   } catch (e) { toast(why(e), "err", 6000); }
-  finally { busy = false; refresh(); }
+  finally { busy = false; if (S.online) refresh(); else render(); }
+}
+
+// asientos ocupados ahora: los de la base + los vendidos sin señal en este celular para este viaje
+function takenNow() {
+  const k = S.trip.key, mine = queue().filter((q) => q.trip === k).flatMap((q) => q.args.p_seats.map((seat) => ({ seat, from: q.args.p_from, to: q.args.p_to })));
+  return [...(S.info?.taken || []), ...mine];
+}
+
+function paintNet() {
+  if (!els.net) return;
+  const q = queue(), bad = q.filter((x) => x.error);
+  const parts = [];
+  if (!S.online) parts.push("Sin señal: se vende igual. Las ventas quedan guardadas en el celular y se suben solas cuando vuelve la señal.");
+  if (q.length) parts.push(`${q.length} venta${q.length === 1 ? "" : "s"} esperando señal para subirse.`);
+  if (bad.length) parts.push(`${bad.length} no se pudo subir: ${bad[0].error} (mirá la Caja).`);
+  els.net.hidden = !parts.length;
+  els.net.dataset.k = !S.online ? "off" : bad.length ? "bad" : "wait";
+  setText(els.net, parts.join(" "));
+}
+
+// Venta sin señal: se guarda en el celular con un número propio y el asiento queda ocupado acá mismo.
+async function soldOffline(args, unit) {
+  const local = `cel-${String(S.me.user_id || "x").slice(0, 8)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const st = stopsOf(S.trip.route);
+  const item = { local, trip: S.trip.key, args, sold_at: new Date().toISOString(), total: unit * args.p_seats.length, from: st[args.p_from], to: st[args.p_to], label: `${S.trip.time} · ${short(S.trip.route.from)} → ${short(S.trip.route.to)}` };
+  setQueue([...queue(), item]);
+  draft = newDraft(); paintNet();
+  await confirmBox(h("div", { class: "gd-sold" },
+    h("h3", {}, "Vendido sin señal"), h("p", { class: "gd-sold__t" }, money(item.total), h("small", {}, ` · ${args.p_method === "efectivo" ? "Efectivo" : "Mercado Pago"}`)),
+    ...args.p_seats.map((seat, i) => h("div", { class: "gd-tk gd-tk--off" },
+      h("div", { class: "gd-tk__seat" }, h("small", {}, "Asiento"), h("b", {}, seat)),
+      h("div", {}, h("b", {}, args.p_people[i]?.name || "Pasajero"), h("span", {}, `${short(item.from)} → ${short(item.to)}`), h("small", {}, `Comprobante provisorio ${local.slice(-9).toUpperCase()}`)))),
+    h("p", { class: "gd-hint" }, "Quedó guardado en el celular y el asiento ya figura ocupado. Cuando vuelva la señal se sube solo y se genera el boleto con su código (aparece en la Caja).")), "Listo", false);
+}
+
+// Sube las ventas hechas sin señal. Cada una tiene su número: si se manda dos veces, la base la registra una sola vez.
+let syncing = false;
+async function syncQueue() {
+  if (syncing || !sb) return;
+  const q = queue(); if (!q.length) { paintNet(); return; }
+  syncing = true;
+  const done = [], moved = [];
+  try {
+    for (const it of q) {
+      try {
+        const r = await rpc("guard_sync_sale", { ...it.args, p_local: it.local, p_sold_at: it.sold_at });
+        done.push(it.local); S.online = true;
+        for (const m of r.moved || []) moved.push(`${m.name} (${it.label}): pasó del asiento ${m.from} al ${m.to}, porque el ${m.from} se vendió en otro lado mientras no había señal.`);
+      } catch (e) {
+        if (isNet(e)) { S.online = false; break; }   // sigue sin señal: se reintenta después
+        it.error = why(e);                            // la base la rechazó: queda marcada para revisarla
+      }
+    }
+  } finally {
+    setQueue(queue().filter((x) => !done.includes(x.local)).map((x) => q.find((y) => y.local === x.local) || x));
+    syncing = false; paintNet();
+  }
+  if (done.length) toast(`Se subieron ${done.length} venta${done.length === 1 ? "" : "s"} hechas sin señal.`, "ok", 5000);
+  if (moved.length) await confirmBox(h("div", {}, h("h3", {}, "Cambio de asiento"), ...moved.map((m) => h("p", {}, m)), h("p", { class: "gd-hint" }, "Avisale al pasajero. Su boleto ya tiene el asiento nuevo.")), "Entendido", false);
 }
 
 const timesOf = (tk) => ticketTimes((S.content.routes || []).find((r) => r.id === tk.route), String(tk.date).slice(0, 10), tk.time, tk.from, tk.to);
@@ -421,10 +511,16 @@ function renderNotices() {
 // ---------------------------------------------------------------- caja
 async function loadCaja() {
   els.body.replaceChildren(h("p", { class: "gd-hint" }, "Cargando tu caja…"));
-  let d; try { d = await rpc("bol_day", { p_date: todayIso(), p_boleteria: null }); } catch (e) { els.body.replaceChildren(h("p", { class: "gd-bad" }, why(e))); return; }
+  const pend = queue();
+  const pendBox = pend.length ? h("section", { class: "gd-pend" }, h("h2", { class: "gd-h2" }, `Esperando señal (${pend.length})`),
+    h("ul", { class: "gd-plist" }, ...pend.map((q) => h("li", { class: "gd-p is-wait" + (q.error ? " is-unpaid" : "") },
+      h("span", { class: "gd-p__seat" }, q.args.p_seats.join(", ")),
+      h("span", { class: "gd-p__who" }, h("strong", {}, `${short(q.from)} → ${short(q.to)} · ${money(q.total)}`), h("small", {}, [q.label, clock(Date.parse(q.sold_at)), q.error || "se sube cuando vuelva la señal"].join(" · ")))))) ) : null;
+  let d; try { d = await rpc("bol_day", { p_date: todayIso(), p_boleteria: null }); }
+  catch (e) { els.body.replaceChildren(h("h1", { class: "gd-h1" }, "Tu caja de hoy"), ...(pendBox ? [pendBox] : []), h("p", { class: isNet(e) ? "gd-hint" : "gd-bad" }, isNet(e) ? "Sin señal: lo ya subido se ve cuando vuelva la conexión." : why(e))); return; }
   const cash = d.cash || {}, live = d.tickets.filter((t) => !t.voided);
   els.body.replaceChildren(
-    h("h1", { class: "gd-h1" }, "Tu caja de hoy"),
+    h("h1", { class: "gd-h1" }, "Tu caja de hoy"), pendBox,
     h("div", { class: "gd-kpis" },
       h("div", {}, h("small", {}, "Efectivo"), h("b", {}, money(cash.efectivo || 0))),
       h("div", {}, h("small", {}, "Mercado Pago"), h("b", {}, money(cash.mercadopago || 0))),

@@ -31,6 +31,7 @@ const web = (seat, status, code, from = 0, to = 3) => db.query(`insert into rese
 before(async () => {
   db = await makeDb();
   await db.exec(fs.readFileSync(new URL("../../supabase/boleteria.sql", import.meta.url), "utf8"));
+  await db.exec(fs.readFileSync(new URL("../../supabase/actualizar-2026-12-03b-venta-sin-senal.sql", import.meta.url), "utf8"));
   for (const [id, email] of [[ADMIN, "admin@x"], [ANA, "ana@b"], [GUARDA, "carlos@b"], [GUARDA2, "pedro@b"]]) await db.query(`insert into auth.users values ($1, $2)`, [id, email]);
   await db.query(`insert into admins(user_id, email) values ($1, 'admin@x')`, [ADMIN]);
   await db.query(`insert into staff(user_id, username, name, boleteria, role) values ($1, 'ana', 'Ana', 'San Salvador de Jujuy', 'boleteria'), ($2, 'carlos', 'Carlos Guarda', 'A bordo', 'guarda'), ($3, 'pedro', 'Pedro Guarda', 'A bordo', 'guarda')`, [ANA, GUARDA, GUARDA2]);
@@ -140,4 +141,28 @@ test("avisos: el guarda informa una demora de su viaje, se actualiza sin repetir
   // el público no puede publicar ni leer la tabla
   await assert.rejects(rpc(db, "anon")("notice_post", { ...trip, p_kind: "otro", p_message: "hola" }), /permission denied/);
   await assert.rejects(as(db, "anon", () => db.query(`select * from trip_notices`)), /permission denied/);
+});
+
+const sync = (who, args) => call(who, "guard_sync_sale", { p_route: "jj-hy", p_date: DAY, p_time: TIME, p_people: [], p_method: "efectivo", p_ref: "", p_price: null, ...args });
+test("sin señal: la venta guardada en el celular se sube una sola vez, con boleto real; si el asiento se vendió en otro lado, va a otro libre", async () => {
+  const soldAt = new Date(Date.now() - 20 * 60_000).toISOString();
+  const a = await sync(GUARDA, { p_local: "cel-carlos-0001", p_from: 2, p_to: 3, p_seats: ["30"], p_people: [{ name: "Juan Sin Señal", doc: "30111222" }], p_sold_at: soldAt });
+  assert.equal(a.tickets.length, 1); assert.equal(a.total, 4000); assert.deepEqual(a.moved, []);
+  assert.equal((await rpc(db, "anon")("ticket_verify", { p_code: a.tickets[0].code })).valid, true, "el boleto real verifica");
+  assert.match((await db.query(`select note from reservations where code = $1`, [a.code])).rows[0].note, /sin señal a las/);
+  // la señal va y viene: se vuelve a mandar la misma venta y no se duplica nada
+  const again = await sync(GUARDA, { p_local: "cel-carlos-0001", p_from: 2, p_to: 3, p_seats: ["30"], p_sold_at: soldAt });
+  assert.equal(again.already, true); assert.equal(again.code, a.code); assert.equal(again.tickets[0].code, a.tickets[0].code);
+  assert.equal((await db.query(`select count(*)::int n from payments where code = $1`, [a.code])).rows[0].n, 1);
+  // mientras no había señal, la web vendió el 31 en un tramo que se cruza: el pasajero pasa a otro asiento libre
+  await web("31", "confirmada", "PB-DDDDDD", 0, 3);
+  const b = await sync(GUARDA, { p_local: "cel-carlos-0002", p_from: 2, p_to: 3, p_seats: ["31"], p_people: [{ name: "Ana Choque" }], p_sold_at: soldAt });
+  assert.equal(b.moved.length, 1); assert.equal(b.moved[0].from, "31"); assert.notEqual(b.moved[0].to, "31"); assert.equal(b.moved[0].name, "Ana Choque");
+  assert.equal(b.tickets[0].seat, b.moved[0].to);
+  // hora del celular fuera del viaje, método sin señal no permitido, y un vendedor de mostrador no puede
+  await assert.rejects(sync(GUARDA, { p_local: "cel-carlos-0003", p_from: 2, p_to: 3, p_seats: ["32"], p_sold_at: new Date(Date.now() - 2 * 86400e3).toISOString() }), err(/no corresponde a un viaje en curso/));
+  await assert.rejects(sync(GUARDA, { p_local: "cel-carlos-0004", p_from: 2, p_to: 3, p_seats: ["32"], p_method: "mp_qr", p_sold_at: soldAt }), err(/Sin señal se cobra/));
+  await assert.rejects(sync(ANA, { p_local: "cel-ana-0001", p_from: 0, p_to: 2, p_seats: ["33"], p_sold_at: soldAt }), err(/Solo los guardas/));
+  // la caja del guarda suma lo vendido sin señal
+  assert.ok((await call(GUARDA, "bol_day", { p_date: null, p_boleteria: null })).tickets.some((t) => t.code === a.tickets[0].code));
 });

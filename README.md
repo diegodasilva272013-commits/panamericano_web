@@ -201,7 +201,9 @@ Para el celular del guarda (se puede "Agregar a pantalla de inicio"). Entra con 
 - **Avisos:** demora (minutos), corte, desvío, accidente, coche averiado, detenido esperando u otro, con lugar, mensaje y la ubicación del celular. Lo ven los pasajeros en `/envivo` al instante.
 - **Caja:** lo que vendió ese guarda hoy (efectivo y Mercado Pago), con anulación de sus boletos durante el viaje.
 
-A bordo solo se vende el viaje en curso. **Hace falta señal para vender** (es lo que garantiza que el asiento no se venda dos veces): en una zona sin cobertura la app avisa y deshabilita el cobro hasta que vuelva.
+A bordo solo se vende el viaje en curso. **Sin señal se vende igual** (en efectivo o con Mercado Pago anotando el número de operación): la venta queda guardada en el celular, el asiento se marca ocupado ahí mismo y el pasajero recibe un comprobante provisorio. Cuando vuelve la señal, las ventas se suben solas y se emite el boleto real con su código (se ve en la Caja). Si mientras no había señal ese asiento se vendió por otro lado (web, boletería, cupo), la base le da al pasajero otro asiento libre del mismo tramo y la app avisa el cambio. Cada venta lleva un número propio del celular: aunque la señal vaya y venga, se registra una sola vez. La app también abre sin señal con los últimos datos del viaje.
+
+Base: además de lo anterior, correr una vez `supabase/actualizar-2026-12-03-guardas-y-avisos.sql` y después `supabase/actualizar-2026-12-03b-venta-sin-senal.sql` (cada cambio nuevo de la base va en su propio archivo; los que ya se corrieron no se modifican).
 
 Cómo se activa:
 

@@ -189,3 +189,13 @@ body{background:#ece5d3}
   .gd-recv{grid-template-columns:auto minmax(0,1fr);}
 }
 /* impresión del boleto (si el guarda tiene impresora conectada): la arma boleteria.css (#print-area) */
+
+/* sin señal */
+.gd-net[data-k=wait]{background:#7a5200}
+.gd-net[data-k=bad]{background:#5e0d09}
+.gd-tk--off{grid-template-columns:84px minmax(0,1fr)}
+.gd-tk__seat{display:grid;place-items:center;align-content:center;height:84px;border-radius:10px;background:var(--accent,#d8261f);color:#fff}
+.gd-tk__seat small{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;opacity:.85}
+.gd-tk__seat b{font:800 32px/1 var(--f-display)}
+.gd-p.is-wait{background:#fff6e0;box-shadow:inset 0 0 0 1.5px #d99a00}
+.gd-pend{display:grid;gap:4px}
