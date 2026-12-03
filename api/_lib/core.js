@@ -107,7 +107,9 @@ export function createCore({ env, fetch: doFetch = fetch, rpc, now = () => Date.
         binary_mode: true,
         statement_descriptor: "PANAMERICANO",
         ...(expMs ? { expires: true, expiration_date_from: arDate(now()), expiration_date_to: arDate(expMs) } : {}),
-        ...(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ctx.email || "") ? { payer: { email: ctx.email } } : {}),
+        // En modo prueba no se manda el mail del pasajero: Mercado Pago lo toma como comprador real y rechaza el pago
+        // ("una de las partes es de prueba"). El comprador de prueba escribe su mail en la pantalla de Mercado Pago.
+        ...(!mpTest && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ctx.email || "") ? { payer: { email: ctx.email } } : {}),
       };
       const r = await http(`${MP_API}/checkout/preferences`, { method: "POST", headers: { Authorization: `Bearer ${env.MP_ACCESS_TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (!r.ok || !r.json?.id || !r.json?.init_point) {
