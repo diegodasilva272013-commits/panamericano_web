@@ -30,12 +30,12 @@ export function vendedores(ctx) {
       h("div", { class: "kpis kpis--sm" },
         kpi({ label: "Vendedores activos", value: String(list.filter((s) => s.active).length), sub: `${list.length} en total` }),
         ...[...byBol.entries()].slice(0, 4).map(([k, v]) => kpi({ label: `Hoy · ${k}`, value: money(v.total), sub: `${v.n} boleto${v.n === 1 ? "" : "s"}` }))),
-      table({ label: "Vendedores", empty: "Todavía no hay vendedores ni guardas. Tocá «Crear un usuario».", rows: list, onRow: (s) => form(s), cols: [
+      table({ label: "Vendedores", empty: "Todavía no hay vendedores, guardas ni ayudantes. Tocá «Crear un usuario».", rows: list, onRow: (s) => form(s), cols: [
         { h: "Vendedor", c: (s) => h("span", {}, h("strong", {}, s.name), h("small", { class: "sub block mono" }, s.username)) },
-        { h: "Dónde vende", c: (s) => (s.role === "guarda" ? h("span", {}, "A bordo", h("small", { class: "sub block" }, "guarda")) : s.boleteria) },
+        { h: "Dónde vende", c: (s) => (s.role === "guarda" ? h("span", {}, "A bordo", h("small", { class: "sub block" }, "guarda o ayudante")) : s.boleteria) },
         { h: "Estado", c: (s) => chip(s.active ? "Activo" : "Sin acceso", s.active ? "ok" : "off") },
         { h: "Alta", c: (s) => fmtDay(String(s.created_at).slice(0, 10)) }] }),
-      h("p", { class: "hint" }, "Cada vendedor entra en ", h("a", { href: "/boleteria", target: "_blank", rel: "noopener" }, location.host + "/boleteria"), " con su usuario y contraseña, y vende los pasajes que suben en su boletería. Los guardas entran en ", h("a", { href: "/guarda", target: "_blank", rel: "noopener" }, location.host + "/guarda"), " desde el celular y venden a bordo. Lo que se vende en un lado se descuenta al instante de la web y de todos los demás."));
+      h("p", { class: "hint" }, "Cada vendedor entra en ", h("a", { href: "/boleteria", target: "_blank", rel: "noopener" }, location.host + "/boleteria"), " con su usuario y contraseña, y vende los pasajes que suben en su boletería. Los guardas y ayudantes del chofer (los que viajan en el coche) entran en ", h("a", { href: "/guarda", target: "_blank", rel: "noopener" }, location.host + "/guarda"), " desde el celular y venden a bordo. Lo que se vende en un lado se descuenta al instante de la web y de todos los demás."));
   };
   async function load() {
     const [s, t] = await Promise.all([
@@ -51,7 +51,7 @@ export function vendedores(ctx) {
     const f = {
       name: input({ label: "Nombre y apellido", value: s?.name || "", required: true, max: 60 }),
       user: input({ label: "Usuario para entrar", value: s?.username || "", placeholder: "por ejemplo: ana.tilcara", hint: "En minúsculas, sin espacios." }),
-      role: input({ label: "Qué hace", options: [["boleteria", "Vende en una boletería (mostrador)"], ["guarda", "Guarda: vende y controla a bordo, desde el celular"]], value: s?.role || "boleteria" }),
+      role: input({ label: "Qué hace", options: [["boleteria", "Vende en una boletería (mostrador)"], ["guarda", "Viaja en el coche (guarda o ayudante del chofer): vende y controla a bordo, desde el celular"]], value: s?.role || "boleteria" }),
       bol: input({ label: "Boletería", options: bols.map((b) => [b, b]), value: s?.boleteria && s.boleteria !== "A bordo" ? s.boleteria : bols[0] }),
       pass: input({ label: isNew ? "Contraseña" : "Nueva contraseña (opcional)", value: isNew ? genPass() : "", hint: isNew ? "Generada al azar: anotala y pasásela al vendedor. Se puede cambiar." : "Dejalo vacío para no cambiarla." }),
     };
@@ -85,13 +85,13 @@ export function vendedores(ctx) {
       h("div", { class: "payform__act" }, save));
     const syncRole = () => { f.bol.el.hidden = f.role.get() === "guarda"; };
     f.role.input.addEventListener("change", syncRole); syncRole();
-    const dr = drawer({ title: isNew ? "Crear un vendedor o guarda" : s.name, sub: isNew ? "Usuario y contraseña para vender en el mostrador o a bordo" : `${s.username}@ · ${s.role === "guarda" ? "guarda, a bordo" : s.boleteria}`, body: fm });
+    const dr = drawer({ title: isNew ? "Crear un vendedor, guarda o ayudante" : s.name, sub: isNew ? "Usuario y contraseña para vender en el mostrador o a bordo" : `${s.username}@ · ${s.role === "guarda" ? "guarda o ayudante, a bordo" : s.boleteria}`, body: fm });
     f.name.input.focus();
   }
 
   ctx.viewUpdate = () => {};
   load();
-  return h("div", { class: "page" }, pageHead("Vendedores y guardas", "Usuarios para vender: en el mostrador de una boletería o a bordo (guardas), con los mismos asientos que la web.",
+  return h("div", { class: "page" }, pageHead("Vendedores y guardas", "Usuarios para vender: en el mostrador de una boletería o a bordo (guardas y ayudantes del chofer), con los mismos asientos que la web.",
     h("a", { class: "btn btn--ghost", href: "/boleteria", target: "_blank", rel: "noopener" }, icon("external", 18), "Abrir la boletería"),
     h("button", { type: "button", class: "btn btn--primary", onclick: () => form(null) }, icon("plus", 18), "Crear un usuario")), out);
 }
@@ -314,7 +314,7 @@ export function avisos(ctx) {
         { h: "Para", c: (n) => target(n) },
         { h: "Publicó", c: (n) => h("span", {}, n.author || "—", h("small", { class: "sub block" }, stamp(n.updated_at || n.created_at))) },
         { h: "Estado", c: (n) => (n.active ? chip("Vigente", "warn") : chip(n.resolved_at ? "Resuelto" : "Vencido", "off")) }] }),
-      h("p", { class: "hint" }, "Los pasajeros ven los avisos vigentes en ", h("a", { href: "/envivo", target: "_blank", rel: "noopener" }, location.host + "/envivo"), ". Los guardas también los publican desde el coche. Tocá un aviso vigente para darlo por resuelto."));
+      h("p", { class: "hint" }, "Los pasajeros ven los avisos vigentes en ", h("a", { href: "/envivo", target: "_blank", rel: "noopener" }, location.host + "/envivo"), ". Los guardas y ayudantes también los publican desde el coche. Tocá un aviso vigente para darlo por resuelto."));
   };
   async function load() {
     const { data, error } = await sb.rpc("notice_list", { p_days: 3 });

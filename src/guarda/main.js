@@ -39,7 +39,7 @@ function why(e) {
   const x = /^([A-Z_]+):(.*)$/s.exec(m);
   if (x) return x[1] === "SEAT_TAKEN" ? `El asiento ${x[2]} se acaba de vender en otro lado. Elegí otro.` : x[2].trim();
   if (/fetch|network|Failed|abort/i.test(m)) return "No hay señal. Esperá a tener conexión y probá de nuevo.";
-  if (/PGRST202|does not exist|Could not find the function/i.test(m)) return "Falta activar la app del guarda en la base (correr supabase/actualizar-base.sql).";
+  if (/PGRST202|does not exist|Could not find the function/i.test(m)) return "Falta activar la app del guarda en la base (correr los archivos supabase/actualizar-2026-12-03*.sql).";
   return "No se pudo completar. Probá de nuevo.";
 }
 async function rpc(fn, args = {}) { const { data, error } = await sb.rpc(fn, args); if (error) throw new Error(error.message); return data; }
@@ -66,7 +66,7 @@ function loginScreen(msg = "") {
   } }, h("label", { for: "u" }, "Usuario"), user, h("label", { for: "p" }, "Contraseña"), pass, err, btn);
   app.replaceChildren(h("main", { class: "gd-entry" },
     h("img", { src: "/img/logo-panamericano-sm.webp", alt: "Panamericano de Jujuy S.A.", class: "gd-entry__logo" }),
-    h("h1", {}, "A bordo"), h("p", { class: "gd-entry__sub" }, "Para el guarda: vender en el coche, controlar boletos y avisar demoras."),
+    h("h1", {}, "A bordo"), h("p", { class: "gd-entry__sub" }, "Para el guarda o ayudante del chofer: vender en el coche, controlar boletos y avisar demoras."),
     form));
   user.focus();
 }
@@ -82,7 +82,7 @@ async function boot() {
     if (isNet(e) && cached?.uid === data.session.user.id) S.me = cached;
     else { await sb.auth.signOut(); return loginScreen(why(e)); }
   }
-  if (S.me.role === "boleteria") { await sb.auth.signOut(); return loginScreen("Tu usuario es de boletería: entrá en /boleteria. Para vender a bordo, la administración tiene que darte usuario de guarda."); }
+  if (S.me.role === "boleteria") { await sb.auth.signOut(); return loginScreen("Tu usuario es de boletería: entrá en /boleteria. Para vender a bordo, la administración tiene que darte usuario de guarda o ayudante."); }
   let remote = null;
   try { const { data: row, error } = await sb.from("site_content").select("data").eq("id", "main").maybeSingle(); if (!error && row?.data) { remote = row.data; jset("pm-guarda-contenido", remote); } } catch { /* sin señal */ }
   S.content = mergeContent(structuredClone(DEFAULT_CONTENT), remote || jget("pm-guarda-contenido", {}));
