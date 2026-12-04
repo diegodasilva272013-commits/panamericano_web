@@ -188,7 +188,11 @@ export function createCore({ env, fetch: doFetch = fetch, rpc, now = () => Date.
     const dataId = query["data.id"] ?? b?.data?.id ?? null;
     if (!enabled().mp) return out(503, { error: "no_disponible" });
     const sig = verifyMpSignature({ xSignature: headers["x-signature"], xRequestId: headers["x-request-id"], dataId, secret: env.MP_WEBHOOK_SECRET });
-    if (!sig) { await log("mercadopago", "firma_invalida", dataId, false, "aviso con firma inválida: se ignoró"); return out(401, { error: "firma" }); }
+    // Modo prueba (MP_MODE=test), autorizado por el dueño: los avisos los manda la app del vendedor de prueba, firmados con
+    // una clave que no tenemos. Ahí no se corta: el pago se consulta abajo directo a Mercado Pago con nuestro token y solo
+    // se registra lo que Mercado Pago responde. En producción la firma sigue siendo obligatoria.
+    if (!sig && !mpTest) { await log("mercadopago", "firma_invalida", dataId, false, "aviso con firma inválida: se ignoró"); return out(401, { error: "firma" }); }
+    if (!sig) await log("mercadopago", "firma_invalida", dataId, false, "PRUEBA · firma no coincide: se verifica el pago directo con Mercado Pago");
     const type = query.type ?? query.topic ?? b.type ?? b.topic;
     if (type !== "payment" || !dataId) return out(200, { ok: true, ignored: true });
     if (!/^\d{1,20}$/.test(String(dataId))) { await log("mercadopago", "aviso", dataId, false, "id de pago con formato raro"); return out(200, { ok: true, ignored: true }); }
