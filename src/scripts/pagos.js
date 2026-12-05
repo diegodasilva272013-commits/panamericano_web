@@ -27,7 +27,7 @@ async function copy(text, btn) {
 
 // Monta el bloque de pago dentro de `box`. opts: { code, total, expires, cfg, showOptions }
 // Devuelve una función para detenerlo. Mientras está montado consulta el estado cada pocos segundos.
-export function mountPay(box, { code, total, expires, cfg: c, showOptions = true }) {
+export function mountPay(box, { code, total, expires, cfg: c, showOptions = true, auto = false }) {
   box._stop?.();
   const exp = expires ? new Date(expires).getTime() : null;
   const root = el("section", "pay"); root.setAttribute("aria-label", "Pago de la reserva");
@@ -107,6 +107,9 @@ export function mountPay(box, { code, total, expires, cfg: c, showOptions = true
     if (c?.talo) { const b = el("button", "btn btn--ghost", "Pagar por transferencia"); b.type = "button"; b.onclick = () => start("talo", b); opts.append(b); }
   } else { opts.hidden = true; head.hidden = true; state.textContent = "Verificando tu pago…"; }
   check();
+  // El pasaje se paga en el momento: con Mercado Pago activado, se abre el pago solo, sin un clic más.
+  // Si no se pudo abrir, el botón queda a la vista para reintentar.
+  if (auto && showOptions && c?.mp) start("mp", opts.querySelector("button"));
   return stop;
 }
 

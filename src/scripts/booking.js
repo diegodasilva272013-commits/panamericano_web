@@ -203,7 +203,7 @@ async function confirm() {
     ...people.map((p, i) => `Pasajero ${i + 1}: ${p.name}`),
   ].join("\n");
   $("#b-ticket").innerHTML = `
-    <div class="ticket__top"><small>Reserva registrada</small><div class="ticket__route">${esc(short(B.origin))} → ${esc(short(B.dest))}</div></div>
+    <div class="ticket__top"><small>${payOnline ? "Falta el pago" : "Reserva registrada"}</small><div class="ticket__route">${esc(short(B.origin))} → ${esc(short(B.dest))}</div></div>
     <div class="ticket__grid">
       <div><small>Fecha</small><b>${esc(new Date(B.date + "T12:00:00").toLocaleDateString("es-AR", { day: "numeric", month: "short" }))}</b></div>
       <div><small>Salida</small><b>${esc(o.time)} h</b></div>
@@ -220,7 +220,7 @@ async function confirm() {
   B.step = 4; showStep();
   const pay = $("#b-pay");
   if (pay) {
-    mountPay(pay, { code, total, expires: res.expires, cfg: payCfg });
+    mountPay(pay, { code, total, expires: res.expires, cfg: payCfg, auto: true });
     pay.addEventListener("pay:done", (ev) => { const s = $("#b-ticket .ticket__top small"); if (s) s.textContent = ev.detail.kind === "ok" ? "Reserva confirmada" : "Reserva vencida"; const n = $("#b-ticket > .ticket__note"); if (n) n.textContent = "Guardá tu código de reserva."; });
   }
   $("#b-again").onclick = () => { $("#b-pay")?._stop?.(); Object.assign(B, { step: 0, key: "", seats: [], people: [], taken: [], seatState: "idle" }); showStep(); };
