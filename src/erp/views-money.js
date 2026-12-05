@@ -20,6 +20,11 @@ const monthNav = (get, set, label) => {
 };
 
 /* =========================================================== COBROS */
+// Motivos de rechazo de Mercado Pago, en palabras de boletería.
+const MP_WHY = { cc_rejected_insufficient_amount: "Fondos insuficientes", cc_rejected_bad_filled_security_code: "Código de seguridad mal cargado", cc_rejected_bad_filled_date: "Vencimiento mal cargado", cc_rejected_bad_filled_card_number: "Número de tarjeta mal cargado", cc_rejected_bad_filled_other: "Datos de la tarjeta mal cargados",
+  cc_rejected_call_for_authorize: "El banco pide autorizar el pago por teléfono", cc_rejected_card_disabled: "Tarjeta inhabilitada", cc_rejected_high_risk: "Rechazado por seguridad de Mercado Pago", cc_rejected_blacklist: "Tarjeta bloqueada", cc_rejected_duplicated_payment: "Pago repetido", cc_rejected_max_attempts: "Demasiados intentos",
+  cc_rejected_invalid_installments: "La tarjeta no acepta esas cuotas", cc_rejected_card_error: "La tarjeta no pudo procesar el pago", cc_rejected_other_reason: "La tarjeta rechazó el pago (sin detalle)", rejected_by_bank: "Rechazado por el banco", rejected_insufficient_data: "Faltaron datos", expired: "No terminó el pago a tiempo", by_payer: "Lo canceló el pasajero" };
+const mpWhy = (r) => MP_WHY[r] || (r ? `Rechazado (${r})` : "Rechazado");
 const CS = { tab: "registrados", preset: "month", method: "", kind: "", limit: 100 };
 const CPRESETS = { today: "Hoy", month: "Este mes", prev: "Mes anterior", last30: "Últimos 30 días", all: "Todo" };
 const crange = (p, t) => ({ today: [t, t], month: [monthStart(t), monthEnd(t)], prev: [addMonths(monthStart(t), -1), monthEnd(addMonths(monthStart(t), -1))], last30: [addDays(t, -30), t], all: ["", ""] }[p]);
@@ -28,7 +33,7 @@ export function cobros(ctx, pre = {}) {
   if (pre.tab) CS.tab = pre.tab;
   const today = todayJ();
   const body = h("div"), head = h("div", { class: "tabs", role: "tablist", "aria-label": "Cobros" });
-  const tabs = [["registrados", "Cobros registrados"], ["porcobrar", "Por cobrar"], ["adevolver", "A devolver"]];
+  const tabs = [["registrados", "Cobros registrados"], ["porcobrar", "Por cobrar"], ["adevolver", "A devolver"], ["fallidos", "No pudieron pagar"]];
 
   const picker = () => {
     const q = input({ label: "Reserva", type: "search", placeholder: "Código, nombre o teléfono", max: 60 }), res = h("div", { class: "lines" });
@@ -70,6 +75,35 @@ export function cobros(ctx, pre = {}) {
       fill(); ctx.viewUpdate = () => { draw(); };
       put(body, h("div", { class: "tools no-print" }, preset.el, method.el, kind.el,
         h("button", { type: "button", class: "btn btn--ghost", onclick: () => download(`cobros-${today}.csv`, toCsv([["Fecha", (p) => p.paid_at], ["Reserva", (p) => p.code], ["Pasajero", (p) => bkOf.get(p.code)?.names.join(" / ") || ""], ["Tipo", (p) => (p.kind === "devolucion" ? "Devolución" : "Cobro")], ["Forma de pago", (p) => METHODS[p.method]], ["Referencia", (p) => p.ref], ["Importe", (p) => (p.kind === "devolucion" ? -p.amount : p.amount)]], out._rows)) }, icon("down", 18), "Exportar a Excel")), out);
+    } else if (CS.tab === "fallidos") {
+      // Reservas de la web con al menos un pago rechazado, o que se vencieron sin pagar: para que la empresa pueda llamar al pasajero.
+      const by = new Map();
+      for (const a of d.attempts || []) { if (!by.has(a.code)) by.set(a.code, []); by.get(a.code).push(a); }
+      const rows = [];
+      for (const b of bks) {
+        const at = by.get(b.code) || [], bad = at.filter((a) => a.status !== "approved" && a.status !== "refunded" && a.status !== "charged_back");
+        const expired = b.source === "web" && b.status === "cancelada" && b.net <= 0 && b.rows.some((r) => r.released_at);
+        if (!bad.length && !expired) continue;
+        const last = bad[bad.length - 1];
+        rows.push({ b, tries: bad.length, last, when: last ? last.at : b.rows.map((r) => r.released_at).find(Boolean), paid: b.status !== "cancelada" && b.net > 0, why: last ? mpWhy(last.reason) : "No pagó dentro del plazo" });
+      }
+      by.forEach((at, code) => { if (!bkOf.has(code) && at.some((a) => a.status === "rejected")) { const bad = at.filter((a) => a.status !== "approved"), last = bad[bad.length - 1]; rows.push({ b: null, code, tries: bad.length, last, when: last.at, paid: false, why: mpWhy(last.reason) }); } });
+      rows.sort((x, y) => String(y.when).localeCompare(String(x.when)));
+      const open = rows.filter((r) => !r.paid);
+      const whenTxt = (t) => (t ? new Date(t).toLocaleString("es-AR", { timeZone: "America/Argentina/Jujuy", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—");
+      put(body,
+        h("div", { class: "kpis kpis--sm" }, kpi({ label: "Sin poder comprar", value: String(open.length), sub: open.length === 1 ? "persona para contactar" : "personas para contactar", tone: open.length ? "warn" : "ok" }),
+          kpi({ label: "Pagos rechazados", value: String(rows.reduce((a, r) => a + r.tries, 0)), sub: "intentos con Mercado Pago" }), kpi({ label: "Al final pagaron", value: String(rows.length - open.length) })),
+        h("div", { class: "tools no-print" }, h("button", { type: "button", class: "btn btn--ghost", onclick: () => download(`no-pudieron-pagar-${today}.csv`, toCsv([["Cuándo", (r) => whenTxt(r.when)], ["Reserva", (r) => r.b?.code || r.code], ["Pasajero", (r) => r.b?.names.join(" / ") || ""], ["Teléfono", (r) => r.b?.phone || ""], ["Email", (r) => r.b?.email || ""], ["Viaje", (r) => (r.b ? `${r.b.from} → ${r.b.to} ${r.b.date} ${r.b.time}` : "")], ["Rechazos", (r) => r.tries], ["Motivo", (r) => r.why], ["Resultado", (r) => (r.paid ? "Al final pagó" : "No compró")]], rows)) }, icon("down", 18), "Exportar a Excel")),
+        table({ label: "Personas que no pudieron pagar", empty: "Nadie tuvo problemas para pagar por la web.", rows: rows.slice(0, CS.limit), onRow: (r) => r.b && ctx.open(r.b.code), cols: [
+          { h: "Cuándo", c: (r) => whenTxt(r.when) },
+          { h: "Pasajero", c: (r) => h("span", {}, r.b ? r.b.names[0] + (r.b.names.length > 1 ? ` +${r.b.names.length - 1}` : "") : "reserva borrada", h("small", { class: "sub block" }, r.b ? [r.b.phone || "sin teléfono", r.b.email].filter(Boolean).join(" · ") : "")) },
+          { h: "Reserva", c: (r) => h("span", {}, h("strong", { class: "mono" }, r.b?.code || r.code), r.b && h("small", { class: "sub block" }, `${r.b.from} → ${r.b.to} · ${fmtDay(r.b.date)} ${r.b.time}`)) },
+          { h: "Rechazos", num: true, c: (r) => (r.tries ? String(r.tries) : "—") },
+          { h: "Motivo", c: (r) => h("span", {}, r.why, r.last?.method && h("small", { class: "sub block" }, r.last.method + (r.last.amount ? " · " + money(+r.last.amount) : ""))) },
+          { h: "Resultado", c: (r) => (r.paid ? chip("Al final pagó", "ok") : chip("No compró", "bad")) }] }),
+        rows.length > CS.limit ? h("button", { type: "button", class: "btn btn--ghost more", onclick: () => { CS.limit += 100; draw(); } }, `Ver más (${rows.length - CS.limit} restantes)`) : null);
+      ctx.viewUpdate = draw;
     } else {
       const por = CS.tab === "porcobrar";
       const rows = bks.filter((b) => (por ? b.status !== "cancelada" && b.balance > 0 : b.pay === "a_devolver" || b.pay === "de_mas")).sort((a, b) => a.date.localeCompare(b.date));

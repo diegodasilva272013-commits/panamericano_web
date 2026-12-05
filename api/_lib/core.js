@@ -147,6 +147,8 @@ export function createCore({ env, fetch: doFetch = fetch, rpc, now = () => Date.
     const amount = Number(p.transaction_amount), refunded = Number(p.transaction_amount_refunded || 0);
     const note = `${mpTest ? "PRUEBA · " : ""}Mercado Pago${p.payment_method_id ? " · " + p.payment_method_id : ""}`;
     const st = String(p.status || "");
+    // Cada intento queda registrado con su resultado y el motivo que da Mercado Pago, para que la empresa vea a quién se le rechazó.
+    try { await rpc("pay_attempt", { p_code: code, p_provider: "mercadopago", p_ref: String(p.id), p_status: st, p_reason: String(p.status_detail || ""), p_amount: amount > 0 ? amount : null, p_method: String(p.payment_method_id || "") }); } catch { /* el registro de intentos nunca rompe el cobro */ }
     let res = null;
     if (st === "approved" || st === "refunded" || st === "charged_back") {
       if (!(amount > 0)) { await log("mercadopago", "error", p.id, false, "monto inválido"); return { applied: false }; }
@@ -166,7 +168,7 @@ export function createCore({ env, fetch: doFetch = fetch, rpc, now = () => Date.
       const back = st === "approved" ? refunded : (refunded || amount);
       if (back > 0) await rpc("pay_sync_refund", { p_code: code, p_provider: "mercadopago", p_base_ref: String(p.id), p_refunded: back, p_method: "mercadopago" });
     }
-    await log("mercadopago", "aviso", p.id, true, `${mpTest ? "PRUEBA · " : ""}estado ${st} · ${code} · ${amount}${res?.inserted === false ? " (ya registrado)" : ""}${res?.needs_refund ? " · REQUIERE DEVOLUCIÓN" : ""}`);
+    await log("mercadopago", "aviso", p.id, true, `${mpTest ? "PRUEBA · " : ""}estado ${st}${st !== "approved" && p.status_detail ? " (" + p.status_detail + ")" : ""} · ${code} · ${amount}${res?.inserted === false ? " (ya registrado)" : ""}${res?.needs_refund ? " · REQUIERE DEVOLUCIÓN" : ""}`);
     return { applied: !!res?.inserted, res };
   }
 
