@@ -150,7 +150,19 @@ export function createCore({ env, fetch: doFetch = fetch, rpc, now = () => Date.
     let res = null;
     if (st === "approved" || st === "refunded" || st === "charged_back") {
       if (!(amount > 0)) { await log("mercadopago", "error", p.id, false, "monto inválido"); return { applied: false }; }
+      // el link todavía abierto de esta reserva (si lo hay): se busca antes de registrar, porque al quedar paga deja de figurar como abierto
+      let openOrder = null;
+      if (st === "approved") { try { openOrder = await rpc("pay_order_open", { p_code: code, p_provider: "mercadopago" }); } catch { /* sigue sin anular el link */ } }
       res = await rpc("pay_register", { p_code: code, p_provider: "mercadopago", p_ref: String(p.id), p_kind: "cobro", p_amount: amount, p_method: "mercadopago", p_note: note, p_confirm: st === "approved" });
+      // Un pasaje se paga una sola vez: con el pago aprobado, el link de Mercado Pago se anula para que no se pueda volver a usar.
+      if (st === "approved" && openOrder?.provider_ref) {
+        const c = await http(`${MP_API}/checkout/preferences/${encodeURIComponent(openOrder.provider_ref)}`, { method: "PUT", headers: { Authorization: `Bearer ${env.MP_ACCESS_TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify({ expires: true, expiration_date_to: arDate(now()) }) });
+        if (!c.ok) await log("mercadopago", "error", code, false, `no se pudo anular el link ya pago: HTTP ${c.status}`);
+      }
+      // Si igual entró más plata que el total (dos pagos casi a la vez), queda marcado para que la empresa lo devuelva.
+      if (st === "approved" && res?.inserted && res.total != null && Number(res.paid) > Number(res.total) + 0.009) {
+        await log("mercadopago", "revision", p.id, false, `${mpTest ? "PRUEBA · " : ""}COBRADO DE MÁS · ${code}: se cobraron ${money(res.paid)} y el total es ${money(res.total)} · REQUIERE DEVOLUCIÓN`);
+      }
       const back = st === "approved" ? refunded : (refunded || amount);
       if (back > 0) await rpc("pay_sync_refund", { p_code: code, p_provider: "mercadopago", p_base_ref: String(p.id), p_refunded: back, p_method: "mercadopago" });
     }
