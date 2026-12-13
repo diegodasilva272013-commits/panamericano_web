@@ -321,3 +321,8 @@ a.btn{text-decoration:none}
 .perm-row select{min-height:40px;border-radius:8px}
 .perm-res{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
 @media (max-width:640px){.perm-row{grid-template-columns:1fr 1fr}.perm-row>div:first-child{grid-column:1/-1}}
+
+/* auditoría: datos del movimiento (quién, desde dónde, registro) */
+.facts{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0}
+.facts dt{color:var(--muted,#667);font-size:13px}
+.facts dd{margin:0;overflow-wrap:anywhere}

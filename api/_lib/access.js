@@ -7,9 +7,12 @@ export const STAFF_DOMAIN = "boleteria.panamericano.app"; // el usuario "ana" en
 export const USERNAME = /^[a-z0-9._-]{3,30}$/;
 export const EMAIL = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
 
-export function serviceClient() {
+// actor: la persona que hizo el pedido. Va en el encabezado x-actor para que la auditoría de la base registre quién fue
+// (supabase/actualizar-2026-12-13b-auditoria.sql; la base solo le cree a ese encabezado cuando viene con la clave de servicio).
+export function serviceClient(actor = null) {
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  return url && key ? createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
+  if (!url || !key) return null;
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false }, ...(actor ? { global: { headers: { "x-actor": actor } } } : {}) });
 }
 
 // "ana" -> ana@boleteria.panamericano.app ; "carla@empresa.com" -> tal cual. null si no es válido.
@@ -68,7 +71,9 @@ export function endpoint(tag, handle) {
     if (typeof body === "string") { try { body = JSON.parse(body); } catch { body = null; } }
     const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
     try {
-      const [status, json] = await handle({ sb: serviceClient(), token, body });
+      const base = serviceClient();
+      const actor = base ? await sessionUser(base, token).catch(() => null) : null;
+      const [status, json] = await handle({ sb: actor ? serviceClient(actor) : base, token, body });
       res.status(status).json(json);
     } catch (e) {
       console.error(`[${tag}]`, e?.message);

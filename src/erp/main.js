@@ -7,6 +7,7 @@ import { inicio, reservas, salidas, pasajeros } from "./views-ops.js";
 import { cobros, gastos, finanzas } from "./views-money.js";
 import { ventas, vendedores, cupos, avisos } from "./views-bol.js";
 import { usuarios } from "./views-users.js";
+import { auditoria } from "./views-audit.js";
 import { mapa } from "./flota/view-live.js";
 import { viajes } from "./flota/view-trips.js";
 import { alertas } from "./flota/view-alerts.js";
@@ -38,6 +39,7 @@ const VIEWS = [
   { id: "reportes", label: "Reportes", icon: "reporte", group: "Flota", render: reportes, perm: ["flota.ver"] },
   { id: "ajustes-flota", label: "Límites y tolerancias", icon: "ajustes", group: "Flota", render: ajustesFlota, perm: ["flota.ver"] },
   { id: "usuarios", label: "Usuarios y permisos", icon: "users", group: "Administración", render: usuarios, perm: ["usuarios.ver"] },
+  { id: "auditoria", label: "Auditoría", icon: "reporte", group: "Administración", render: auditoria, perm: ["auditoria.ver"] },
 ];
 // cada pantalla se ve con cualquiera de sus permisos; la base filtra además los datos y rechaza lo que no corresponde
 const allowed = (v) => !!me && (me.superadmin || v.perm.some((p) => me.can(p)));

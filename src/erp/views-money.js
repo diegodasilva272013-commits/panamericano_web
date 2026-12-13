@@ -240,6 +240,6 @@ export function finanzas(ctx) {
         moves.length > FS.limit ? h("button", { type: "button", class: "btn btn--ghost more", onclick: () => { FS.limit += 50; fill(); } }, `Ver más (${moves.length - FS.limit} restantes)`) : null));
   };
   ctx.viewUpdate = fill; fill();
-  return h("div", { class: "page" }, pageHead("Finanzas", "Cuánto entró, cuánto salió y cómo viene cada servicio."),
+  return h("div", { class: "page" }, pageHead("Finanzas", "Cuánto entró, cuánto salió y cómo viene cada servicio.", ...(ctx.can("auditoria.ver") ? [h("button", { type: "button", class: "btn btn--ghost", onclick: () => ctx.go("auditoria") }, icon("reporte", 18), "Auditoría: quién cambió qué")] : [])),
     h("div", { class: "tools no-print" }, monthNav(() => FS.month, (m) => { FS.month = m; FS.limit = 50; fill(); }, "Mes")), out);
 }
