@@ -34,12 +34,12 @@ export function openBooking(ctx, code, opts = {}) {
       h("div", { class: "dsec__row" }, chip(STATUS[b.status], STATUS_TONE[b.status]), chip(PAY[b.pay], PAY_TONE[b.pay]), chip(b.rows[0].source === "web" ? "Pedida por la web" : b.rows[0].source === "externo" ? `Cupo para ${b.rows[0].boleteria || "plataforma externa"}` : b.rows[0].source === "boleteria" ? `Vendida en boletería ${b.rows[0].boleteria || ""}`.trim() : "Cargada a mano"),
         b.status === "pendiente" && b.rows[0].hold_expires_at && chip(`Espera el pago hasta las ${new Date(b.rows[0].hold_expires_at).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Argentina/Jujuy" })}`, "warn")),
       h("div", { class: "dsec__acts" },
-        b.status === "pendiente" && h("button", { type: "button", class: "btn btn--sm", disabled: busy, onclick: () => act(() => setStatus(b.code, "confirmada"), "Reserva confirmada.") }, icon("check", 16), "Confirmar"),
-        b.status !== "cancelada" && h("button", { type: "button", class: "btn btn--sm btn--ghost", disabled: busy, onclick: async () => {
+        ctx.can("reservas.editar") && b.status === "pendiente" && h("button", { type: "button", class: "btn btn--sm", disabled: busy, onclick: () => act(() => setStatus(b.code, "confirmada"), "Reserva confirmada.") }, icon("check", 16), "Confirmar"),
+        ctx.can("reservas.editar") && b.status !== "cancelada" && h("button", { type: "button", class: "btn btn--sm btn--ghost", disabled: busy, onclick: async () => {
           const msg = b.net > 0 ? `Vas a cancelar la reserva ${b.code}. Ya se cobraron ${money(b.net)}: quedan marcados "A devolver" hasta que registres la devolución. Los asientos quedan libres. ¿Cancelar?` : `Vas a cancelar la reserva ${b.code}. Los asientos quedan libres para otras personas. ¿Cancelar?`;
           if (await confirmBox(msg, "Cancelar la reserva", "No, dejarla", { focusCancel: true })) act(() => setStatus(b.code, "cancelada"), b.net > 0 ? `Reserva cancelada. Falta devolver ${money(b.net)}.` : "Reserva cancelada.");
         } }, "Cancelar reserva"),
-        b.status === "cancelada" && h("button", { type: "button", class: "btn btn--sm btn--ghost", disabled: busy, onclick: () => act(() => setStatus(b.code, "pendiente"), "Reserva reabierta (por confirmar).") }, icon("undo", 16), "Reabrir")));
+        ctx.can("reservas.editar") && b.status === "cancelada" && h("button", { type: "button", class: "btn btn--sm btn--ghost", disabled: busy, onclick: () => act(() => setStatus(b.code, "pendiente"), "Reserva reabierta (por confirmar).") }, icon("undo", 16), "Reabrir")));
 
     const people = h("section", { class: "dsec" }, h("h3", {}, "Pasajeros"),
       table({ label: "Pasajeros", cols: [
@@ -61,7 +61,7 @@ export function openBooking(ctx, code, opts = {}) {
         { h: "Detalle", c: (p) => h("span", {}, p.kind === "devolucion" ? "Devolución" : "Cobro", " · ", METHODS[p.method] || p.method, p.provider && chip("Automático", "ok"), p.ref && h("small", { class: "sub" }, " " + p.ref)) },
         { h: "Importe", num: true, c: (p) => h("strong", { class: p.kind === "devolucion" ? "neg" : "" }, (p.kind === "devolucion" ? "− " : "") + money(p.amount)) },
         // los cobros que llegaron solos de Mercado Pago o Talo no se anulan: si se borraran, un aviso repetido los volvería a cargar
-        { h: "", cls: "act", c: (p) => p.provider ? null : h("button", { type: "button", class: "ico ico--del ico--sm", "aria-label": `Anular este ${p.kind === "devolucion" ? "movimiento" : "cobro"} de ${money(p.amount)}`, disabled: busy, onclick: async () => {
+        { h: "", cls: "act", c: (p) => p.provider || !ctx.can("cobros.editar") ? null : h("button", { type: "button", class: "ico ico--del ico--sm", "aria-label": `Anular este ${p.kind === "devolucion" ? "movimiento" : "cobro"} de ${money(p.amount)}`, disabled: busy, onclick: async () => {
           if (await confirmBox(`¿Anular ${p.kind === "devolucion" ? "la devolución" : "el cobro"} de ${money(p.amount)} del ${fmtDay(p.paid_at)}? Se borra del registro y el saldo se recalcula.`, "Anular", "No", { focusCancel: true })) act(() => deletePayment(p.id), "Se anuló el registro.");
         } }, icon("trash", 18)) }], rows: b.pays }) : h("p", { class: "empty" }, "Todavía no se registró ningún cobro."),
       form ? payForm(b) : null);
@@ -69,13 +69,14 @@ export function openBooking(ctx, code, opts = {}) {
     const note = noteBox(b);
     put(dr.body, status, cuenta, people, contact, note);
     put(dr.foot, 
-      form ? null : h("button", { type: "button", class: "btn btn--primary", disabled: busy || b.status === "cancelada" && b.net <= 0, onclick: () => { form = b.status === "cancelada" ? "devolucion" : "cobro"; paint(); dr.body.querySelector(".payform input")?.focus(); } }, icon("plus", 18), b.status === "cancelada" ? "Registrar devolución" : "Registrar cobro"),
-      !form && b.status !== "cancelada" && b.net > 0 ? h("button", { type: "button", class: "btn btn--ghost", disabled: busy, onclick: () => { form = "devolucion"; paint(); dr.body.querySelector(".payform input")?.focus(); } }, "Devolver dinero") : null);
+      form || !ctx.can("cobros.editar") ? null : h("button", { type: "button", class: "btn btn--primary", disabled: busy || b.status === "cancelada" && b.net <= 0, onclick: () => { form = b.status === "cancelada" ? "devolucion" : "cobro"; paint(); dr.body.querySelector(".payform input")?.focus(); } }, icon("plus", 18), b.status === "cancelada" ? "Registrar devolución" : "Registrar cobro"),
+      !form && ctx.can("cobros.editar") && b.status !== "cancelada" && b.net > 0 ? h("button", { type: "button", class: "btn btn--ghost", disabled: busy, onclick: () => { form = "devolucion"; paint(); dr.body.querySelector(".payform input")?.focus(); } }, "Devolver dinero") : null);
   }
 
   function noteBox(b) {
     const ta = input({ label: "Nota interna", long: true, value: b.note, hint: "Solo la ve el personal.", max: 300 });
-    return h("section", { class: "dsec" }, ta.el, h("button", { type: "button", class: "btn btn--sm btn--ghost", disabled: busy, onclick: () => act(() => setNote(b.code, ta.get().trim()), "Nota guardada.") }, "Guardar nota"));
+    if (!ctx.can("reservas.editar")) ta.input.disabled = true;
+    return h("section", { class: "dsec" }, ta.el, ctx.can("reservas.editar") && h("button", { type: "button", class: "btn btn--sm btn--ghost", disabled: busy, onclick: () => act(() => setNote(b.code, ta.get().trim()), "Nota guardada.") }, "Guardar nota"));
   }
 
   function payForm(b) {

@@ -1,4 +1,4 @@
-import { configured, getSession, signIn, signOut, isAdmin, loadAll } from "./api.js";
+import { configured, getSession, signIn, signOut, accessMe, loadAll } from "./api.js";
 import { h, icon, toast, confirmBox, plainErr } from "../admin/ui.js";
 import { bookings, todayJ, pending, orphanPayments, addDays, money } from "./model.js";
 import { routeName } from "./trips.js";
@@ -6,6 +6,7 @@ import { openBooking } from "./detail.js";
 import { inicio, reservas, salidas, pasajeros } from "./views-ops.js";
 import { cobros, gastos, finanzas } from "./views-money.js";
 import { ventas, vendedores, cupos, avisos } from "./views-bol.js";
+import { usuarios } from "./views-users.js";
 import { mapa } from "./flota/view-live.js";
 import { viajes } from "./flota/view-trips.js";
 import { alertas } from "./flota/view-alerts.js";
@@ -18,29 +19,33 @@ import { fetchOpenAlerts } from "./flota/data.js";
 
 const app = document.getElementById("app");
 const VIEWS = [
-  { id: "inicio", label: "Inicio", icon: "resumen", group: "", render: inicio },
-  { id: "reservas", label: "Reservas", icon: "reservas", group: "Operación", render: reservas, badge: "pendientes" },
-  { id: "salidas", label: "Salidas", icon: "horarios", group: "Operación", render: salidas },
-  { id: "pasajeros", label: "Pasajeros", icon: "users", group: "Operación", render: pasajeros },
-  { id: "avisos", label: "Avisos a pasajeros", icon: "alert", group: "Operación", render: avisos },
-  { id: "cobros", label: "Cobros", icon: "coin", group: "Dinero", render: cobros, badge: "porcobrar" },
-  { id: "gastos", label: "Gastos", icon: "receipt", group: "Dinero", render: gastos },
-  { id: "finanzas", label: "Finanzas", icon: "chart", group: "Dinero", render: finanzas },
-  { id: "ventas", label: "Ventas de boletería", icon: "receipt", group: "Boletería", render: ventas },
-  { id: "vendedores", label: "Vendedores y guardas", icon: "users", group: "Boletería", render: vendedores },
-  { id: "cupos", label: "Cupos externos", icon: "reservas", group: "Boletería", render: cupos },
-  { id: "mapa", label: "Mapa en vivo", icon: "mapa", group: "Flota", render: mapa },
-  { id: "viajes", label: "Viajes", icon: "ruta", group: "Flota", render: viajes },
-  { id: "alertas", label: "Alertas", icon: "campana", group: "Flota", render: alertas, badge: "alertas" },
-  { id: "geocercas", label: "Geocercas y recorridos", icon: "geocerca", group: "Flota", render: geocercas },
-  { id: "vehiculos", label: "Vehículos y equipos", icon: "bus", group: "Flota", render: vehiculos },
-  { id: "reportes", label: "Reportes", icon: "reporte", group: "Flota", render: reportes },
-  { id: "ajustes-flota", label: "Límites y tolerancias", icon: "ajustes", group: "Flota", render: ajustesFlota },
+  { id: "inicio", label: "Inicio", icon: "resumen", group: "", render: inicio, perm: ["reservas.ver", "cobros.ver", "finanzas.ver"] },
+  { id: "reservas", label: "Reservas", icon: "reservas", group: "Operación", render: reservas, badge: "pendientes", perm: ["reservas.ver"] },
+  { id: "salidas", label: "Salidas", icon: "horarios", group: "Operación", render: salidas, perm: ["reservas.ver"] },
+  { id: "pasajeros", label: "Pasajeros", icon: "users", group: "Operación", render: pasajeros, perm: ["reservas.ver"] },
+  { id: "avisos", label: "Avisos a pasajeros", icon: "alert", group: "Operación", render: avisos, perm: ["avisos.ver"] },
+  { id: "cobros", label: "Cobros", icon: "coin", group: "Dinero", render: cobros, badge: "porcobrar", perm: ["cobros.ver", "finanzas.ver"] },
+  { id: "gastos", label: "Gastos", icon: "receipt", group: "Dinero", render: gastos, perm: ["gastos.ver", "finanzas.ver"] },
+  { id: "finanzas", label: "Finanzas", icon: "chart", group: "Dinero", render: finanzas, perm: ["finanzas.ver"] },
+  { id: "ventas", label: "Ventas de boletería", icon: "receipt", group: "Boletería", render: ventas, perm: ["boleteria.ventas"] },
+  { id: "vendedores", label: "Vendedores y guardas", icon: "users", group: "Boletería", render: vendedores, perm: ["usuarios.ver"] },
+  { id: "cupos", label: "Cupos externos", icon: "reservas", group: "Boletería", render: cupos, perm: ["boleteria.cupos"] },
+  { id: "mapa", label: "Mapa en vivo", icon: "mapa", group: "Flota", render: mapa, perm: ["flota.ver"] },
+  { id: "viajes", label: "Viajes", icon: "ruta", group: "Flota", render: viajes, perm: ["flota.ver"] },
+  { id: "alertas", label: "Alertas", icon: "campana", group: "Flota", render: alertas, badge: "alertas", perm: ["flota.ver"] },
+  { id: "geocercas", label: "Geocercas y recorridos", icon: "geocerca", group: "Flota", render: geocercas, perm: ["flota.ver"] },
+  { id: "vehiculos", label: "Vehículos y equipos", icon: "bus", group: "Flota", render: vehiculos, perm: ["flota.ver"] },
+  { id: "reportes", label: "Reportes", icon: "reporte", group: "Flota", render: reportes, perm: ["flota.ver"] },
+  { id: "ajustes-flota", label: "Límites y tolerancias", icon: "ajustes", group: "Flota", render: ajustesFlota, perm: ["flota.ver"] },
+  { id: "usuarios", label: "Usuarios y permisos", icon: "users", group: "Administración", render: usuarios, perm: ["usuarios.ver"] },
 ];
+// cada pantalla se ve con cualquiera de sus permisos; la base filtra además los datos y rechaza lo que no corresponde
+const allowed = (v) => !!me && (me.superadmin || v.perm.some((p) => me.can(p)));
+const views = () => VIEWS.filter(allowed);
 const mark = '<img src="/img/logo-panamericano-sm.webp" width="360" height="252" alt="Panamericano de Jujuy S.A." decoding="async">';
 const brand = () => h("div", { class: "brand", html: mark });
 
-let user = null, D = null, BK = [], loadedAt = 0, current = "inicio", pre = {}, main, navEl, sideEl, stampEl, loading = null, timer = null, leave = [], fleetTimer = null;
+let user = null, me = null, D = null, BK = [], loadedAt = 0, current = "inicio", pre = {}, main, navEl, sideEl, stampEl, loading = null, timer = null, leave = [], fleetTimer = null;
 
 /* ---------- datos ---------- */
 const compute = () => { BK = bookings(D.res, D.pay); };
@@ -57,6 +62,7 @@ function autoRefresh() {
 }
 
 const ctx = {
+  can: (p) => !!me?.can(p), me: () => me,
   data: () => D, bks: () => BK, routeName: (id) => routeName(D.content, id),
   go: (id, params = {}) => { pre = params; if (location.hash === "#/" + id) draw(); else location.hash = "#/" + id; },
   open: (code, opts) => openBooking(ctx, code, opts), reload, redraw: () => draw(),
@@ -80,7 +86,7 @@ const entry = (kids) => h("div", { class: "entry" },
   h("main", { class: "entry__form" }, ...kids));
 
 function loginScreen(error) {
-  const email = h("input", { type: "email", id: "em", autocomplete: "username", required: true });
+  const email = h("input", { type: "text", id: "em", autocomplete: "username", autocapitalize: "none", spellcheck: "false", required: true });
   const pass = h("input", { type: "password", id: "pw", autocomplete: "current-password", required: true });
   const err = h("p", { class: "err", role: "alert" }, error || "");
   const btn = h("button", { class: "btn", type: "submit" }, "Entrar");
@@ -88,7 +94,8 @@ function loginScreen(error) {
     h("form", { class: "login", onsubmit: async (e) => {
       e.preventDefault(); err.textContent = ""; btn.disabled = true; btn.textContent = "Entrando…";
       try { await signIn(email.value.trim(), pass.value); await boot(); } catch (x) { err.textContent = plainErr(x); btn.disabled = false; btn.textContent = "Entrar"; }
-    } }, h("div", { class: "field" }, h("label", { for: "em" }, "Email"), email), h("div", { class: "field" }, h("label", { for: "pw" }, "Contraseña"), pass), err, btn)]));
+    } }, h("div", { class: "field" }, h("label", { for: "em" }, "Usuario o email"), email), h("div", { class: "field" }, h("label", { for: "pw" }, "Contraseña"), pass), err, btn),
+    h("p", { class: "hint" }, "¿Vendés en boletería o a bordo? Entrá por ", h("a", { href: "/entrar" }, "la entrada única"), ", que te lleva a lo tuyo.")]));
   email.focus();
 }
 const messageScreen = (title, text, ...btns) => app.replaceChildren(entry([h("h1", {}, title), h("p", { class: "lead" }, text), ...btns]));
@@ -98,7 +105,7 @@ const retry = () => h("button", { class: "btn btn--primary", type: "button", onc
 function badges() {
   if (!navEl) return;
   const n = { pendientes: BK.filter((b) => b.status === "pendiente" && b.date >= todayJ()).length, porcobrar: pending(BK).length, alertas: openAlerts().length };
-  VIEWS.forEach((v) => { const b = navEl.querySelector(`[data-id="${v.id}"] .nav__n`); if (!b) return; const c = n[v.badge] || 0; b.textContent = c > 99 ? "99+" : String(c); b.hidden = !c; b.title = v.badge === "pendientes" ? "Reservas por confirmar" : v.badge === "alertas" ? "Alertas de la flota sin atender" : "Reservas con saldo por cobrar"; });
+  views().forEach((v) => { const b = navEl.querySelector(`[data-id="${v.id}"] .nav__n`); if (!b) return; const c = n[v.badge] || 0; b.textContent = c > 99 ? "99+" : String(c); b.hidden = !c; b.title = v.badge === "pendientes" ? "Reservas por confirmar" : v.badge === "alertas" ? "Alertas de la flota sin atender" : "Reservas con saldo por cobrar"; });
 }
 const stamp = () => { if (stampEl) stampEl.textContent = "Actualizado " + new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Argentina/Jujuy" }).format(loadedAt); };
 
@@ -106,7 +113,7 @@ function shell() {
   main = h("main", { class: "main main--erp", id: "main", tabindex: "-1" });
   navEl = h("nav", { class: "side__nav", "aria-label": "Secciones" });
   let last = null;
-  VIEWS.forEach((v) => {
+  views().forEach((v) => {
     if (v.group !== last) { last = v.group; if (v.group) navEl.append(h("p", { class: "side__group" }, v.group)); }
     navEl.append(h("button", { type: "button", "data-id": v.id, onclick: () => ctx.go(v.id) }, icon(v.icon), h("span", {}, v.label), v.badge && h("span", { class: "nav__n", hidden: true })));
   });
@@ -115,8 +122,9 @@ function shell() {
   sideEl = h("aside", { class: "side" }, h("div", { class: "livery", "aria-hidden": "true" }),
     h("div", { class: "side__bar" }, brand(), h("button", { type: "button", class: "side__toggle", "aria-label": "Abrir el menú", "aria-expanded": "false", onclick: (e) => { const o = sideEl.classList.toggle("is-open"); e.currentTarget.setAttribute("aria-expanded", String(o)); } }, icon("menu", 22), h("span", { class: "side__toggle__t" }, "Menú"))),
     h("div", { class: "side__body" }, navEl,
-      h("div", { class: "side__foot" }, h("small", {}, user.email),
-        h("a", { class: "link", href: "/admin" }, icon("external", 16), "Editar la web"),
+      h("div", { class: "side__foot" }, h("small", {}, me.name && me.name !== user.email ? h("strong", { class: "block" }, me.name) : null, user.email),
+        me.apps?.web && h("a", { class: "link", href: "/admin" }, icon("external", 16), "Editar la web"),
+        me.apps?.boleteria && h("a", { class: "link", href: "/boleteria" }, icon("external", 16), "Ir a Boletería"),
         h("button", { type: "button", class: "link", onclick: async () => { await signOut(); user = null; clearInterval(timer); clearInterval(fleetTimer); fleet.clear(); await boot(); } }, icon("logout", 17), "Cerrar sesión"))));
   app.replaceChildren(h("div", { class: "layout erp" }, h("a", { class: "skip", href: "#main" }, "Saltar al contenido"), sideEl,
     h("div", { class: "content" }, h("header", { class: "top top--erp" }, stampEl, refreshBtn), main)));
@@ -124,7 +132,8 @@ function shell() {
 }
 
 function draw() {
-  const v = VIEWS.find((x) => x.id === current) || VIEWS[0];
+  const list = views();
+  const v = list.find((x) => x.id === current) || list[0];
   navEl.querySelectorAll("button[data-id]").forEach((b) => b.setAttribute("aria-current", String(b.dataset.id === v.id)));
   document.title = `${v.label} · Gestión de Panamericano`;
   ctx.viewUpdate = null;
@@ -140,7 +149,7 @@ const retryBtn = () => h("button", { class: "btn", type: "button", onclick: () =
 
 function route() {
   const id = location.hash.replace(/^#\//, "").split(/[?/]/)[0];
-  const changed = id && VIEWS.some((v) => v.id === id) ? id : "inicio";
+  const changed = id && views().some((v) => v.id === id) ? id : views()[0]?.id;
   if (!main) return;
   current = changed; draw();
   scrollTo(0, 0); main.querySelector(".title")?.setAttribute("tabindex", "-1");
@@ -153,8 +162,14 @@ export async function boot() {
   try { session = await getSession(); } catch (e) { return messageScreen("No pudimos cargar", plainErr(e), retry()); }
   if (!session) return loginScreen();
   user = session.user;
-  try { if (!(await isAdmin(user.id))) return messageScreen("Sin permiso", `La cuenta ${user.email} no es administradora. Pedile acceso a quien administra la web.`, h("button", { class: "btn", type: "button", onclick: async () => { await signOut(); await boot(); } }, "Salir")); }
-  catch (e) { return messageScreen("No pudimos cargar", plainErr(e), retry()); }
+  const out = h("button", { class: "btn", type: "button", onclick: async () => { await signOut(); me = null; await boot(); } }, "Salir");
+  try { me = await accessMe(user.id); } catch (e) { return messageScreen("No pudimos cargar", plainErr(e), retry()); }
+  if (!me.active) return messageScreen("Acceso bloqueado", `El acceso de la cuenta ${user.email} está bloqueado. Pedile a quien administra los usuarios que lo habilite.`, out);
+  if (!views().length) {
+    // no tiene nada en Gestión: se le ofrecen las aplicaciones a las que sí puede entrar
+    const go = [["web", "Ir al panel de la web", "/admin"], ["boleteria", "Ir a Boletería", "/boleteria"], ["guarda", "Ir a A bordo", "/guarda"]].filter(([k]) => me.apps?.[k]);
+    return messageScreen("Sin permiso", go.length ? `La cuenta ${user.email} no tiene permisos en Gestión, pero puede entrar a otra aplicación.` : `La cuenta ${user.email} todavía no tiene permisos. Pedíselos a quien administra los usuarios.`, ...go.map(([, t, href]) => h("a", { class: "btn btn--primary", href }, t)), out);
+  }
   try { D = await loadAll(); loadedAt = Date.now(); compute(); }
   catch (e) {
     if (e.setup) return messageScreen("Falta un paso en la base de datos", "Para llevar cobros y gastos hay que crear dos tablas nuevas. Se hace una sola vez, y no toca nada de lo que ya hay: en Supabase → SQL Editor → New query, pegá todo el archivo supabase/erp.sql del repositorio y tocá Run. Después volvé acá.", retry());
@@ -163,7 +178,7 @@ export async function boot() {
   shell();
   route();
   clearInterval(timer); timer = setInterval(autoRefresh, 30000);
-  watchFleetBadge();
+  if (me.can("flota.ver")) watchFleetBadge();
 }
 
 // La insignia de alertas del menú: se carga en segundo plano y se actualiza sola. Si la flota todavía no está activada en la base, no aparece y no molesta.

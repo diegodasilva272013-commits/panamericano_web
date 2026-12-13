@@ -66,6 +66,10 @@ Es la parte de **gestión de la empresa**, separada del editor de la web (`/admi
 
 Criterios: *Cobrado* es plata que entró por fecha de cobro (neta de devoluciones); *Vendido* es el valor de los viajes por fecha de viaje. Se cargan los últimos 2 años y todo lo futuro. No hay cobro online: los cobros los registra el personal.
 
+### Usuarios y permisos (`/entrar` y `/erp` → Usuarios y permisos)
+
+Un solo usuario por persona para todas las aplicaciones. En Gestión → Administración → **Usuarios y permisos** se crean usuarios, se arman perfiles (grupos de permisos), se dan o quitan permisos uno por uno, se elige si venden en boletería o a bordo, se cambian contraseñas y se bloquea el acceso. Cada cambio queda registrado. Todos entran por `/entrar` y van a lo que pueden usar. Para activarlo hay que correr una vez `supabase/actualizar-2026-12-13-usuarios-y-permisos.sql`. Todo el detalle (permisos, perfiles, reglas y cómo activarlo) está en `docs/USUARIOS-Y-PERMISOS.md`.
+
 ### Pagos online: Mercado Pago y transferencia (Talo)
 
 El pasajero reserva, elige cómo pagar y la reserva se confirma sola cuando entra la plata. Nadie revisa comprobantes. Todo queda registrado en `payments` y se ve en el ERP (los cobros automáticos llevan la marca *Automático*).
@@ -193,7 +197,7 @@ Qué ve el público: solo los viajes en curso y los que salen en las próximas 3
 
 ## A bordo: la app del guarda (`/guarda`)
 
-Para el celular del guarda (se puede "Agregar a pantalla de inicio"). Entra con usuario y contraseña de **guarda** (ERP → Boletería → Vendedores y guardas → Crear un usuario → "Guarda"), elige el viaje que está haciendo (aparecen desde 3 horas antes de la salida hasta 1 hora después de la llegada) y tiene cinco secciones abajo:
+Para el celular del guarda (se puede "Agregar a pantalla de inicio"). Entra con usuario y contraseña de **guarda** (ERP → Usuarios y permisos → Crear un usuario → Venta: a bordo; o ERP → Boletería → Vendedores y guardas), elige el viaje que está haciendo (aparecen desde 3 horas antes de la salida hasta 1 hora después de la llegada) y tiene cinco secciones abajo:
 
 - **Vender:** arriba dice por qué parada va el coche (según el horario de paso publicado; se puede cambiar). Muestra cuántos asientos quedan libres desde ahí, el plano con los ocupados en ese momento, adónde puede bajar el pasajero (solo paradas donde ese coche entra) con hora de llegada y precio. Se toca un asiento, se cobra en efectivo (calcula el vuelto), con QR de Mercado Pago (cuando esté activado) o con Mercado Pago anotando el número de operación. El boleto queda en la pantalla con su QR (el pasajero lo fotografía), se puede mandar por WhatsApp o imprimir si hay impresora conectada. El asiento queda vendido al instante en la web y en todas las boleterías (misma base, misma regla que impide vender dos veces).
 - **Pasajeros:** la lista del coche agrupada por parada donde suben (web, boleterías, a bordo y cupos), con nombre, DNI y hasta dónde van. Se marca «Subió» a cada uno. Las reservas de la web sin pagar se marcan en rojo ("Cobrar").

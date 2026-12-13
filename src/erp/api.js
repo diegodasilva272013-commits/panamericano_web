@@ -1,7 +1,7 @@
-import { sb, fetchRemote, withDefaults, getSession, signIn, signOut, isAdmin, configured } from "../admin/api.js";
+import { sb, fetchRemote, withDefaults, getSession, signIn, signOut, isAdmin, accessMe, configured } from "../admin/api.js";
 import { todayJ, addDays } from "./model.js";
 
-export { sb, getSession, signIn, signOut, isAdmin, configured };
+export { sb, getSession, signIn, signOut, isAdmin, accessMe, configured };
 
 // La base entrega hasta 1000 filas por pedido: se pide por páginas hasta traer todo.
 async function all(make) {

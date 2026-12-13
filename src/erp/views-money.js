@@ -119,7 +119,7 @@ export function cobros(ctx, pre = {}) {
     }
   };
   draw();
-  return h("div", { class: "page" }, pageHead("Cobros", "Lo que se cobró, lo que falta cobrar y lo que hay que devolver.", h("button", { type: "button", class: "btn btn--primary", onclick: picker }, icon("plus", 18), "Registrar un cobro")), head, body);
+  return h("div", { class: "page" }, pageHead("Cobros", "Lo que se cobró, lo que falta cobrar y lo que hay que devolver.", ctx.can("cobros.editar") && h("button", { type: "button", class: "btn btn--primary", onclick: picker }, icon("plus", 18), "Registrar un cobro")), head, body);
 }
 
 /* =========================================================== GASTOS */
@@ -192,7 +192,7 @@ export function gastos(ctx) {
   const nav = monthNav(() => GS.month, (m) => { GS.month = m; GS.limit = 100; fill(); }, "Mes de los gastos");
   return h("div", { class: "page" }, pageHead("Gastos", "Lo que gasta la empresa: combustible, peajes, sueldos, arreglos.",
     h("button", { type: "button", class: "btn btn--ghost", onclick: () => download(`gastos-${GS.month.slice(0, 7)}.csv`, toCsv([["Fecha", (e) => e.spent_at], ["Categoría", (e) => CATEGORIES[e.category] || e.category], ["Detalle", (e) => e.description], ["Proveedor", (e) => e.supplier], ["Forma de pago", (e) => METHODS[e.method]], ["Coche", (e) => ctx.data().content.buses.find((b) => b.id === e.bus_id)?.name || ""], ["Servicio", (e) => (e.route_id ? routeName(ctx.data().content, e.route_id) : "")], ["Importe", (e) => e.amount]], rowsNow())) }, icon("down", 18), "Exportar a Excel"),
-    h("button", { type: "button", class: "btn btn--primary", onclick: () => form(null) }, icon("plus", 18), "Cargar un gasto")),
+    ctx.can("gastos.editar") && h("button", { type: "button", class: "btn btn--primary", onclick: () => form(null) }, icon("plus", 18), "Cargar un gasto")),
     h("div", { class: "tools no-print" }, nav, cat.el, route.el), out);
 }
 

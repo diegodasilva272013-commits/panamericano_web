@@ -38,12 +38,14 @@ export function inicio(ctx) {
   const trHoy = tripsOn(d, bks, today), trMan = tripsOn(d, bks, tomorrow);
   const paxHoy = trHoy.reduce((a, t) => a + t.pax, 0);
   const resultado = cobrado - gastos;
+  // cada parte se muestra solo a quien tiene el permiso de esa sección (la base igual no le entrega esos datos)
+  const ops = ctx.can("reservas.ver"), cash = ctx.can("cobros.ver") || ctx.can("finanzas.ver"), fin = ctx.can("finanzas.ver"), gas = fin || ctx.can("gastos.ver");
 
   const todo = [];
-  porConfirmar.slice(0, 6).forEach((b) => todo.push({ b, why: chip("Por confirmar", "warn"), meta: `${fmtDay(b.date)} ${b.time}` }));
-  saldoViejo.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6).forEach((b) => todo.push({ b, why: chip(`Debe ${money(b.balance)}`, "bad"), meta: `viajó el ${fmtDay(b.date)}` }));
-  aDevolver.slice(0, 6).forEach((b) => todo.push({ b, why: chip(`Devolver ${money(b.net)}`, "bad"), meta: "cancelada" }));
-  sinTarifa.slice(0, 4).forEach((b) => todo.push({ b, why: chip("Sin tarifa", "off"), meta: `${fmtDay(b.date)} ${b.time}` }));
+  if (ops) porConfirmar.slice(0, 6).forEach((b) => todo.push({ b, why: chip("Por confirmar", "warn"), meta: `${fmtDay(b.date)} ${b.time}` }));
+  if (cash) saldoViejo.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6).forEach((b) => todo.push({ b, why: chip(`Debe ${money(b.balance)}`, "bad"), meta: `viajó el ${fmtDay(b.date)}` }));
+  if (cash) aDevolver.slice(0, 6).forEach((b) => todo.push({ b, why: chip(`Devolver ${money(b.net)}`, "bad"), meta: "cancelada" }));
+  if (ops) sinTarifa.slice(0, 4).forEach((b) => todo.push({ b, why: chip("Sin tarifa", "off"), meta: `${fmtDay(b.date)} ${b.time}` }));
 
   const tripLine = (t) => h("button", { type: "button", class: "line" + (t.closed ? " is-off" : ""), onclick: () => ctx.go("salidas", { date: t.rows[0] ? iso(t.rows[0].trip_date) : today, open: t.key }) },
     h("strong", { class: "line__t" }, t.time), h("span", { class: "line__m" }, routeName(d.content, t.routeId).replace(/ · .*/, ""), t.closed && h("small", { class: "sub" }, " · cerrada")), bar(t.seats, t.cap));
@@ -54,21 +56,21 @@ export function inicio(ctx) {
     pageHead("Inicio", `${fmtDayLong(today)}. Lo que pasa hoy y lo que hay que resolver.`),
     ctx.alerts(),
     h("div", { class: "kpis" },
-      kpi({ label: "Salen hoy", value: `${withRes(trHoy).length} ${withRes(trHoy).length === 1 ? "salida" : "salidas"}`, sub: `${paxHoy} ${paxHoy === 1 ? "pasajero" : "pasajeros"} con reserva`, go: () => ctx.go("salidas", {}) }),
-      kpi({ label: "Por confirmar", value: porConfirmar.length, sub: porConfirmar.length ? "esperan una respuesta" : "todo al día", tone: porConfirmar.length ? "warn" : "", go: () => ctx.go("reservas", { status: "pendiente", preset: "upcoming" }) }),
-      kpi({ label: "Por cobrar", value: money(saldo.reduce((a, b) => a + b.balance, 0)), sub: `${saldo.length} ${saldo.length === 1 ? "reserva" : "reservas"}${saldoViejo.length ? ` · ${saldoViejo.length} de viajes ya hechos` : ""}`, tone: saldoViejo.length ? "bad" : "", go: () => ctx.go("cobros", { tab: "porcobrar" }) }),
-      kpi({ label: "Cobrado este mes", value: money(cobrado), sub: `vendido: ${money(vendido.total)}`, go: () => ctx.go("finanzas", {}) }),
-      kpi({ label: "Gastos del mes", value: money(gastos), go: () => ctx.go("gastos", {}) }),
-      kpi({ label: "Resultado del mes", value: money(resultado), sub: "cobrado menos gastos", tone: resultado < 0 ? "bad" : resultado > 0 ? "ok" : "", go: () => ctx.go("finanzas", {}) })),
-    flotaPanel(ctx),
-    h("div", { class: "cols" },
+      ops && kpi({ label: "Salen hoy", value: `${withRes(trHoy).length} ${withRes(trHoy).length === 1 ? "salida" : "salidas"}`, sub: `${paxHoy} ${paxHoy === 1 ? "pasajero" : "pasajeros"} con reserva`, go: () => ctx.go("salidas", {}) }),
+      ops && kpi({ label: "Por confirmar", value: porConfirmar.length, sub: porConfirmar.length ? "esperan una respuesta" : "todo al día", tone: porConfirmar.length ? "warn" : "", go: () => ctx.go("reservas", { status: "pendiente", preset: "upcoming" }) }),
+      cash && kpi({ label: "Por cobrar", value: money(saldo.reduce((a, b) => a + b.balance, 0)), sub: `${saldo.length} ${saldo.length === 1 ? "reserva" : "reservas"}${saldoViejo.length ? ` · ${saldoViejo.length} de viajes ya hechos` : ""}`, tone: saldoViejo.length ? "bad" : "", go: () => ctx.go("cobros", { tab: "porcobrar" }) }),
+      cash && kpi({ label: "Cobrado este mes", value: money(cobrado), sub: `vendido: ${money(vendido.total)}`, go: () => ctx.go(fin ? "finanzas" : "cobros", {}) }),
+      gas && kpi({ label: "Gastos del mes", value: money(gastos), go: () => ctx.go("gastos", {}) }),
+      fin && kpi({ label: "Resultado del mes", value: money(resultado), sub: "cobrado menos gastos", tone: resultado < 0 ? "bad" : resultado > 0 ? "ok" : "", go: () => ctx.go("finanzas", {}) })),
+    ctx.can("flota.ver") && flotaPanel(ctx),
+    (ops || cash) && h("div", { class: "cols" },
       h("section", { class: "panel" }, h("h2", {}, "Para resolver"), todo.length
         ? h("div", { class: "lines" }, todo.map((x) => h("button", { type: "button", class: "line", onclick: () => ctx.open(x.b.code) },
           h("strong", { class: "line__t" }, x.b.code), h("span", { class: "line__m" }, x.b.names[0] + (x.b.names.length > 1 ? ` +${x.b.names.length - 1}` : ""), h("small", { class: "sub" }, " · " + x.meta)), x.why)))
         : h("p", { class: "okline" }, icon("check", 18), "No hay nada pendiente. Reservas confirmadas y cobradas.")),
-      h("section", { class: "panel" }, h("h2", {}, "Salidas de hoy"), tripList(withRes(trHoy), "Hoy no hay reservas."),
+      ops && h("section", { class: "panel" }, h("h2", {}, "Salidas de hoy"), tripList(withRes(trHoy), "Hoy no hay reservas."),
         h("h2", { class: "h2b" }, "Mañana"), tripList(withRes(trMan), "Mañana todavía no hay reservas."))),
-    h("section", { class: "panel" },
+    fin && h("section", { class: "panel" },
       h("div", { class: "panel__top" }, h("h2", {}, "Últimos 6 meses"), h("span", { class: "legend" }, h("i", { class: "sw sw--in" }), "Cobrado", h("i", { class: "sw sw--out" }), "Gastos")),
       barChart(monthly(d.pay, d.exp, 6, today))));
 }

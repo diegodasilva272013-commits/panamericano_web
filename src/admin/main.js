@@ -1,4 +1,4 @@
-import { configured, getSession, signIn, signOut, isAdmin, fetchRemote, withDefaults, saveContent, listHistory, fetchStamp } from "./api.js";
+import { configured, getSession, signIn, signOut, accessMe, fetchRemote, withDefaults, saveContent, listHistory, fetchStamp } from "./api.js";
 import { h, toast, confirmBox, icon, plainErr, hooks, undoToast } from "./ui.js";
 import { videoBusy, videoHasWork, videoProgress, resetVideo } from "./hero-video.js";
 import { SECTIONS, KEY2SEC, validate, strip, fmtDate, fmtShort, nextDepartures, commitPendingEdit, hasPendingEdit, forgetPendingEdit, changedLabels } from "./sections.js";
@@ -113,7 +113,7 @@ function setupScreen() {
 }
 
 function loginScreen(error) {
-  const email = h("input", { type: "email", id: "em", autocomplete: "username", required: true });
+  const email = h("input", { type: "text", id: "em", autocomplete: "username", autocapitalize: "none", spellcheck: "false", required: true });
   const pass = h("input", { type: "password", id: "pw", autocomplete: "current-password", required: true });
   const err = h("p", { class: "err", role: "alert" }, error || "");
   const btn = h("button", { class: "btn", type: "submit" }, "Entrar");
@@ -122,7 +122,7 @@ function loginScreen(error) {
     try { await signIn(email.value.trim(), pass.value); await boot(); }
     catch (x) { err.textContent = plain(x); btn.disabled = false; btn.textContent = "Entrar"; }
   } },
-    h("div", { class: "field" }, h("label", { for: "em" }, "Email"), email),
+    h("div", { class: "field" }, h("label", { for: "em" }, "Usuario o email"), email),
     h("div", { class: "field" }, h("label", { for: "pw" }, "Contraseña"), pass), err, btn);
   app.replaceChildren(entry([h("h1", {}, "Panel de administración"), h("p", { class: "lead" }, "Ingresá con tu usuario para editar la web."), form, h("p", { class: "hint" }, "¿No podés entrar o te olvidaste la contraseña? Pedile a quien administra la web que te la restablezca.")], false, loginBoard()));
   email.focus();
@@ -148,10 +148,15 @@ function welcome(force) {
       h("li", {}, "Tocá \"Guardar y publicar\". Si te equivocás, tocá la flecha de deshacer de la barra de acciones (o Ctrl+Z)."))), "Empezar", "Saltar");
 }
 
-function deniedScreen(email) {
+// Sin el permiso «Editar la web»: se dice por qué y se ofrecen las aplicaciones a las que sí puede entrar.
+function deniedScreen(email, me = {}) {
+  const apps = [["erp", "Ir a Gestión", "/erp"], ["boleteria", "Ir a Boletería", "/boleteria"], ["guarda", "Ir a A bordo", "/guarda"]].filter(([k]) => me.active && me.apps?.[k]);
+  const text = me.active === false ? `El acceso de la cuenta ${email} está bloqueado. Pedile a quien administra los usuarios que lo habilite.`
+    : `La cuenta ${email} no tiene el permiso «Editar la web». Pedíselo a quien administra los usuarios (Gestión > Usuarios y permisos).`;
   app.replaceChildren(entry([
     h("h1", {}, "Sin permiso"),
-    h("p", { class: "lead" }, `La cuenta ${email} no es administradora de esta web. Pedile a quien la creó que te dé acceso.`),
+    h("p", { class: "lead" }, text),
+    ...apps.map(([, t, href]) => h("a", { class: "btn btn--primary", href }, t)),
     h("button", { class: "btn", type: "button", onclick: async () => { await signOut(); await boot(); } }, "Salir"),
   ]));
 }
@@ -432,7 +437,8 @@ async function boot() {
     const session = await limit(getSession());
     if (!session) return loginScreen();
     user = session.user;
-    if (!(await limit(isAdmin(user.id)))) return deniedScreen(user.email);
+    const me = await limit(accessMe(user.id));
+    if (!me.active || !me.apps?.web) return deniedScreen(user.email, me);
     const remote = await limit(fetchRemote());
     remoteData = remote?.data ?? null; lastPubRaw = remote?.updated_at || null; lastPub = lastPubRaw ? new Date(lastPubRaw) : null;
     draft = withDefaults(structuredClone(remoteData)); isDirty = false; // copia: editar el borrador no debe tocar lo publicado

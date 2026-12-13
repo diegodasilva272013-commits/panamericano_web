@@ -93,7 +93,7 @@ export function vendedores(ctx) {
   load();
   return h("div", { class: "page" }, pageHead("Vendedores y guardas", "Usuarios para vender: en el mostrador de una boletería o a bordo (guardas y ayudantes del chofer), con los mismos asientos que la web.",
     h("a", { class: "btn btn--ghost", href: "/boleteria", target: "_blank", rel: "noopener" }, icon("external", 18), "Abrir la boletería"),
-    h("button", { type: "button", class: "btn btn--primary", onclick: () => form(null) }, icon("plus", 18), "Crear un usuario")), out);
+    ctx.can("usuarios.administrar") && h("button", { type: "button", class: "btn btn--primary", onclick: () => form(null) }, icon("plus", 18), "Crear un usuario")), out);
 }
 
 /* =========================================================== CUPOS EXTERNOS */
@@ -173,7 +173,7 @@ export function cupos(ctx) {
 
   ctx.viewUpdate = fill; fill();
   return h("div", { class: "page" }, pageHead("Cupos externos", "Asientos apartados para plataformas que venden afuera. Se descuentan de la web y de las boleterías en el momento.",
-    h("button", { type: "button", class: "btn btn--primary", onclick: assign }, icon("plus", 18), "Asignar un cupo")), out);
+    ctx.can("boleteria.cupos") && h("button", { type: "button", class: "btn btn--primary", onclick: assign }, icon("plus", 18), "Asignar un cupo")), out);
 }
 
 /* =========================================================== REGISTRO DE VENTAS DE BOLETERÍA */
@@ -364,5 +364,5 @@ export function avisos(ctx) {
   load();
   return h("div", { class: "page" }, pageHead("Avisos a pasajeros", "Demoras, cortes de ruta, desvíos, accidentes o un coche detenido: lo que publiques acá lo ven los pasajeros en la app En vivo.",
     h("a", { class: "btn btn--ghost", href: "/envivo", target: "_blank", rel: "noopener" }, icon("external", 18), "Ver En vivo"),
-    h("button", { type: "button", class: "btn btn--primary", onclick: form }, icon("plus", 18), "Publicar un aviso")), out);
+    ctx.can("avisos.publicar") && h("button", { type: "button", class: "btn btn--primary", onclick: form }, icon("plus", 18), "Publicar un aviso")), out);
 }

@@ -14,8 +14,10 @@ export const BUCKET_FRAMES = "hero-frames";
 /* ---------- sesion ---------- */
 export const getSession = async () => (await sb.auth.getSession()).data.session;
 export async function signIn(email, password) {
-  const { data, error } = await sb.auth.signInWithPassword({ email, password });
-  if (error) throw new Error(/invalid/i.test(error.message) ? "Email o contraseña incorrectos." : error.message);
+  // un usuario sin @ (los que se crean en Gestión > Usuarios y permisos) es usuario@boleteria.panamericano.app
+  const login = String(email || "").trim().toLowerCase();
+  const { data, error } = await sb.auth.signInWithPassword({ email: login.includes("@") ? login : `${login}@boleteria.panamericano.app`, password });
+  if (error) throw new Error(/invalid/i.test(error.message) ? "El usuario o la contraseña no coinciden." : error.message);
   return data.session;
 }
 export const signOut = () => sb.auth.signOut();
@@ -23,6 +25,16 @@ export async function isAdmin(userId) {
   const { data, error } = await sb.from("admins").select("user_id").eq("user_id", userId).limit(1);
   if (error) throw new Error("No se pudo comprobar el permiso: " + error.message);
   return !!data?.length;
+}
+
+// Lo que la cuenta puede hacer en cada aplicación (supabase/actualizar-2026-12-13-usuarios-y-permisos.sql).
+// Si la base todavía no tiene los permisos activados, se sigue como antes: solo los administradores entran, y a todo.
+export async function accessMe(userId) {
+  const { data, error } = await sb.rpc("acc_me");
+  if (!error && data) return { ...data, can: (p) => !!data.superadmin || (data.perms || []).includes(p) };
+  if (error && !/acc_me|PGRST202|42883|could not find the function/i.test(`${error.code || ""} ${error.message || ""}`)) throw new Error("No se pudo comprobar el permiso: " + error.message);
+  const admin = await isAdmin(userId);
+  return { legacy: true, superadmin: admin, active: admin, perms: [], name: null, apps: { erp: admin, web: admin, boleteria: admin, guarda: false }, can: () => admin };
 }
 
 /* ---------- contenido ---------- */
