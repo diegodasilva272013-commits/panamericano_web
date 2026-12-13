@@ -140,7 +140,7 @@ end;
 $$;
 
 -- 5) QUÉ TABLAS SE AUDITAN -----------------------------------------------------------------------------
-create or replace function public.audit_excluded() returns text[] language sql immutable as
+create or replace function public.audit_excluded() returns text[] language sql immutable set search_path = public as
 $$ select array['audit_log', 'gps_positions', 'vehicle_state', 'gps_unknown_devices', 'site_content_history']; $$;
 
 -- Suma una tabla de public al registro (con su clave y, para ticket_keys, sin copiar la clave secreta).
