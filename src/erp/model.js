@@ -172,3 +172,12 @@ export function cashByChannel(payRows, a, b, wins = new Map()) {
   }
   return [...m.values()].sort((x, y) => y.total - x.total || x.label.localeCompare(y.label) || x.window.localeCompare(y.window));
 }
+// Lugares donde se vende en mostrador: las boleterías publicadas en la web (contacto) y las de las ventanillas cargadas en la base
+// (por ejemplo Perico, que vende pero no figura en el contacto). Sin repetir, en ese orden.
+export function sellPlaces(data) {
+  const out = [], seen = new Set();
+  const add = (n) => { const k = String(n || "").trim(); if (k && !seen.has(k.toLowerCase())) { seen.add(k.toLowerCase()); out.push(k); } };
+  (data?.content?.boleterias || []).forEach((b) => add(b.name));
+  [...(data?.wins?.values?.() || [])].forEach((w) => add(w.boleteria));
+  return out;
+}

@@ -5,7 +5,7 @@
 import { h, icon, chip, kpi, table, input, drawer, put, download } from "./kit.js";
 import { toast, confirmBox, plainErr } from "../admin/ui.js";
 import { sb } from "./api.js";
-import { fmtDay, toCsv } from "./model.js";
+import { fmtDay, toCsv, sellPlaces } from "./model.js";
 import { pageHead } from "./views-ops.js";
 import { model, appsOf } from "./perm-model.js";
 
@@ -128,7 +128,7 @@ export function usuarios(ctx, pre = {}) {
     })));
     const canSell = !u || USERNAME.test(u.login);
     const mode = input({ label: "Venta", value: u?.staff?.active ? u.staff.role : "ninguna", options: MODES });
-    const bols = (ctx.data().content.boleterias || []).map((b) => b.name);
+    const bols = sellPlaces(ctx.data());
     const bol = input({ label: "Boletería", value: u?.staff?.boleteria && u.staff.boleteria !== "A bordo" ? u.staff.boleteria : bols[0], options: bols.map((b) => [b, b]) });
     if (locked || !canSell) { mode.input.disabled = true; bol.input.disabled = true; }
     const syncMode = () => { bol.el.hidden = mode.get() !== "boleteria"; refresh(); };

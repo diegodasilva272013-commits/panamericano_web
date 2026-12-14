@@ -1,0 +1,30 @@
+CREATE FUNCTION
+ n  |                                       control                                        | ok |                                            detalle                                            
+----+--------------------------------------------------------------------------------------+----+-----------------------------------------------------------------------------------------------
+  1 | hay 4 asientos libres en el directo de prueba                                        | t  | 1, 2, 3, 4
+  2 | sin caja abierta no vende                                                            | t  | CAJA:Primero abrí tu caja: sin caja abierta no se puede vender, bloquear ni pedir descuentos.
+  3 | no abre caja en una ventanilla que no es suya                                        | t  | PERMISO:No estás asignado a la ventanilla Prueba otra ventanilla · 6c9092.
+  4 | abre su caja con fondo inicial                                                       | t  | San Salvador de Jujuy · Ventanilla 1
+  5 | vende Jujuy → La Quiaca a la tarifa 2026 ($ 27.000), aunque escriba otro precio      | t  | 27000
+  6 | el boleto existe antes de imprimir                                                   | t  | 7YPN-2VDQ-VJER
+  7 | impresión cancelada: la venta sigue una sola vez                                     | t  | no_salio
+  8 | reimprime el mismo boleto y queda impreso                                            | t  | salio
+  9 | pide un descuento para 2 pasajes                                                     | t  | pendiente
+ 10 | el boletero no se aprueba su propio descuento                                        | t  | PERMISO:Tu usuario no tiene permiso para autorizar descuentos.
+ 11 | el administrador aprueba y recibe un código de 16 caracteres                         | t  | código mostrado una vez
+ 12 | el boletero desbloquea el código                                                     | t  | 
+ 13 | vende los 2 pasajes con el descuento ($ 54.000 − $ 3.000)                            | t  | 51000.00
+ 14 | el código no sirve dos veces                                                         | t  | DESCUENTO:Esa autorización ya se usó en otra venta.
+ 15 | no ve la venta de la otra ventanilla                                                 | t  | 
+ 16 | no ve la caja de otra persona                                                        | t  | PERMISO:Esa caja es de otra persona.
+ 17 | ve sus propias ventas en el historial                                                | t  | 
+ 18 | no lee la facturación general directo                                                | t  | 
+ 19 | anula el primer boleto y el asiento queda libre                                      | t  | 
+ 20 | la caja espera fondo + ventas − anulación ($ 5.000 + $ 27.000 + $ 51.000 − $ 27.000) | t  | 56000.00
+ 21 | cierra la caja sin diferencia                                                        | t  | 0.00
+ 22 | los cobros del boletero están en la facturación general, con su ventanilla y su caja | t  | cobro 27000.00, cobro 51000.00, devolucion 27000.00
+ 23 | el código del descuento no queda guardado en claro                                   | t  | 
+ 24 | el descuento queda registrado con quién lo pidió y quién lo aprobó                   | t  | 
+ 25 | no quedó nada de la prueba en la base                                                | t  | 
+(25 rows)
+

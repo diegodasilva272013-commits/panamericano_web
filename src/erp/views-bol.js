@@ -2,7 +2,7 @@
 import { h, icon, chip, kpi, table, input, drawer, put, download } from "./kit.js";
 import { toast, confirmBox, plainErr } from "../admin/ui.js";
 import { sb } from "./api.js";
-import { money, todayJ, addDays, fmtDay, r2, toCsv } from "./model.js";
+import { money, todayJ, addDays, fmtDay, r2, toCsv, sellPlaces } from "./model.js";
 import { routeName } from "./trips.js";
 import { pageHead } from "./views-ops.js";
 
@@ -47,7 +47,7 @@ export function vendedores(ctx) {
   }
 
   function form(s) {
-    const isNew = !s, bols = (ctx.data().content.boleterias || []).map((b) => b.name);
+    const isNew = !s, bols = sellPlaces(ctx.data());
     const f = {
       name: input({ label: "Nombre y apellido", value: s?.name || "", required: true, max: 60 }),
       user: input({ label: "Usuario para entrar", value: s?.username || "", placeholder: "por ejemplo: ana.tilcara", hint: "En minúsculas, sin espacios." }),
@@ -185,7 +185,7 @@ export function ventas(ctx) {
   const today = todayJ(); if (!RV.from) { RV.from = today; RV.to = today; }
   let rows = [], staff = new Map(), loaded = false, err = "";
   const out = h("div", { class: "vstack" });
-  const bols = (ctx.data().content.boleterias || []).map((b) => b.name);
+  const bols = sellPlaces(ctx.data());
   // ventanillas (nombre y boletería) para separar las ventas de cada una; vienen de la base
   const wins = ctx.data().wins || new Map(), winName = (t) => (t.window_id ? wins.get(t.window_id)?.name || "Ventanilla" : "");
   const f = {
