@@ -1,0 +1,15 @@
+CREATE FUNCTION
+ n  |                          control                          | ok |                                      detalle                                       
+----+-----------------------------------------------------------+----+------------------------------------------------------------------------------------
+  1 | existe la ventanilla de Tilcara                           | t  | Tilcara · Ventanilla 1
+  2 | Gestión lo deja vendiendo en Tilcara                      | t  | boleteria
+  3 | quedó asignado solo a la ventanilla de su boletería       | t  | 
+  4 | ve solo su ventanilla para abrir caja                     | t  | Tilcara · Ventanilla 1
+  5 | abre su caja                                              | t  | 
+  6 | vende Tilcara → Humahuaca a la tarifa 2026 ($ 4.500)      | t  | 4500
+  7 | no vende desde otra boletería                             | t  | PERMISO:Desde la boletería de Tilcara solo se venden pasajes que suben en Tilcara.
+  8 | cierra la caja sin diferencia                             | t  | 4500.00
+  9 | el cobro está en la facturación general con su ventanilla | t  | 
+ 10 | no quedó nada de la prueba en la base                     | t  | 
+(10 rows)
+

@@ -3,10 +3,10 @@ CREATE FUNCTION
 ----+--------------------------------------------------------------------------------------+----+-----------------------------------------------------------------------------------------------
   1 | hay 4 asientos libres en el directo de prueba                                        | t  | 1, 2, 3, 4
   2 | sin caja abierta no vende                                                            | t  | CAJA:Primero abrí tu caja: sin caja abierta no se puede vender, bloquear ni pedir descuentos.
-  3 | no abre caja en una ventanilla que no es suya                                        | t  | PERMISO:No estás asignado a la ventanilla Prueba otra ventanilla · 6c9092.
+  3 | no abre caja en una ventanilla que no es suya                                        | t  | PERMISO:No estás asignado a la ventanilla Prueba otra ventanilla · 54804a.
   4 | abre su caja con fondo inicial                                                       | t  | San Salvador de Jujuy · Ventanilla 1
   5 | vende Jujuy → La Quiaca a la tarifa 2026 ($ 27.000), aunque escriba otro precio      | t  | 27000
-  6 | el boleto existe antes de imprimir                                                   | t  | 7YPN-2VDQ-VJER
+  6 | el boleto existe antes de imprimir                                                   | t  | H3S6-XH79-PU65
   7 | impresión cancelada: la venta sigue una sola vez                                     | t  | no_salio
   8 | reimprime el mismo boleto y queda impreso                                            | t  | salio
   9 | pide un descuento para 2 pasajes                                                     | t  | pendiente

@@ -22,11 +22,14 @@ begin
     v_last := public.bol_last_idx(public.bol_route(v_route));
     select id into v_win from bol_windows where active and lower(boleteria) = lower(v_ss) order by name limit 1;
     if v_win is null then insert into bol_windows(name, boleteria) values ('Prueba · ' || v_tag, v_ss) returning id into v_win; end if;
-    insert into bol_windows(name, boleteria) values ('Prueba otra ventanilla · ' || v_tag, v_ss) returning id into v_win2;
     insert into auth.users(id, email) values (v_bol, 'prueba-' || v_tag || '@boleteria.panamericano.app'), (v_adm, 'prueba-admin-' || v_tag || '@x.invalid');
-    insert into staff(user_id, username, name, boleteria, role, active) values (v_bol, 'prueba-' || v_tag, 'Boletero de prueba', v_ss, 'boleteria', true);
     insert into admins(user_id, email) values (v_adm, 'prueba-admin-' || v_tag || '@x.invalid');
+    -- el boletero, en su ventanilla (con la ventanilla automática ya queda asignado solo; si no, se lo asigna acá)
+    insert into staff(user_id, username, name, boleteria, role, active) values (v_bol, 'prueba-' || v_tag, 'Boletero de prueba', v_ss, 'boleteria', true);
+    delete from bol_window_users where user_id = v_bol;
     insert into bol_window_users(window_id, user_id) values (v_win, v_bol);
+    -- otra ventanilla de la misma boletería, que no es suya
+    insert into bol_windows(name, boleteria) values ('Prueba otra ventanilla · ' || v_tag, v_ss) returning id into v_win2;
     select array_agg(x) into v_free from (
       select s from jsonb_array_elements_text(public.bol_seatmap(v_route, v_date, v_time) -> 'seats') s
        where not exists (select 1 from reservations r where r.route_id = v_route and r.trip_date = v_date and r.trip_time = v_time and r.seat = s and r.status <> 'cancelada')
