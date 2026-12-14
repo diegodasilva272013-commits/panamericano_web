@@ -1,0 +1,14 @@
+== 1) Ventanilla A vende el asiento 7 y la B lo bloquea EN EL MISMO MOMENTO (tramos que se cruzan)
+   A:  PB-9U9TPZ
+   B: ERROR:  SEAT_TAKEN:7
+   B: CONTEXT:  PL/pgSQL function bol_block(text,date,text,integer,integer,text[],text) line 20 at RAISE
+    resultado: 1 operación(es) vivas sobre el asiento 7: boleteria
+
+== 2) Dos confirmaciones simultáneas con el mismo código de descuento
+   1:  venta 1: total 27000.00
+   2: ERROR:  DESCUENTO:Esa autorización ya se usó en otra venta.
+   2: CONTEXT:  PL/pgSQL function bol_sell(text,date,text,integer,integer,text[],jsonb,numeric,text,text,text,uuid) line 70 at RAISE
+    resultado: 1 venta(s) con ese descuento; código usada
+
+    huella guardada: cae9bce385e6…; el código en claro aparece en la base: false
+

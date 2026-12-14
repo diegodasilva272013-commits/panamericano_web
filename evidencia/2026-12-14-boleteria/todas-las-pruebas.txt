@@ -1,0 +1,17 @@
+auditoria.test.mjs: # pass 9 # fail 0 
+batch.test.mjs: # pass 3 # fail 0 
+boleteria-model.test.mjs: # pass 5 # fail 0 
+boleteria.test.mjs: # pass 11 # fail 0 
+cotejo.test.mjs: # pass 5 # fail 0 
+db.test.mjs: # pass 15 # fail 0 
+directos.test.mjs: # pass 10 # fail 0 
+engine.test.mjs: # pass 21 # fail 0 
+envivo.test.mjs: # pass 9 # fail 0 
+export.test.mjs: # pass 10 # fail 0 
+guarda-model.test.mjs: # pass 5 # fail 0 
+guarda.test.mjs: # pass 6 # fail 0 
+operacion.test.mjs: # pass 16 # fail 0 
+permisos-api.test.mjs: # pass 4 # fail 0 
+permisos.test.mjs: # pass 13 # fail 0 
+revertir.test.mjs: # pass 1 # fail 0 
+taip.test.mjs: # pass 10 # fail 0 

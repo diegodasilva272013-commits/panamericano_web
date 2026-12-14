@@ -79,7 +79,7 @@ Las tres reglas que cambian la oferta arrancan **apagadas** y se prenden en Pane
 
 ## Pruebas (comandos y resultados reales, 14/12)
 
-- `node --test gps-server/test/<archivo>` uno por uno: **153 pruebas en 17 archivos, 0 fallas** (detalle en `evidencia/.../todas-las-pruebas.log`;
+- `node --test gps-server/test/<archivo>` uno por uno: **153 pruebas en 17 archivos, 0 fallas** (detalle en `evidencia/2026-12-14-boleteria/todas-las-pruebas.txt`;
   `server.e2e.test.mjs` no corre en este entorno porque abre puertos de red y se cuelga: no tiene que ver con estos cambios).
 - `operacion.test.mjs`: 16/16, sobre una réplica de producción del 13/12 + usuarios y permisos + auditoría + esta actualización.
 - Concurrencia en PostgreSQL 16 real, dos sesiones a la vez: venta y bloqueo del mismo asiento → una sola operación viva;

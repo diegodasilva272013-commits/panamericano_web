@@ -1,0 +1,23 @@
+antes: funciones 2dacf7a6c6d68dd7570ce7bea6c3c5eb, tablas 35
+ funciones | reglas_check | reglas_acceso | reservas | boletos | cobros 
+-----------+--------------+---------------+----------+---------+--------
+        82 |            7 |            53 |        0 |       0 |      0
+(1 row)
+
+respaldo tomado dos veces? (tiene que fallar):
+ya está aplicada
+con la actualización: funciones df495b9fc29b441a8ea29a4bbe31ff16
+después de volver atrás: funciones 2dacf7a6c6d68dd7570ce7bea6c3c5eb, tablas 35
+FUNCIONES Y PERMISOS: IGUALES A ANTES
+REGLAS: DISTINTAS
+reservations_source_check:CHECK ((source = ANY (ARRAY['web'::text, 'admin'::text, 'boleteria'::text, 'externo'::text]))) | reservations_status_check:CHECK ((status = ANY (ARRAY['pendiente'::text, 'confirmada'::text, 'cancelada'::text]))) | reservations_tramo:CHECK (((from_idx >= 0) AND (from_idx < to_idx)))
+reservations_source_check:CHECK ((source = ANY (ARRAY['web'::text, 'admin'::text, 'boleteria'::text, 'externo'::text, 'bloqueo'::text, 'contingencia'::text]))) | reservations_status_check:CHECK ((status = ANY (ARRAY['pendiente'::text, 'confirmada'::text, 'cancelada'::text]))) | reservations_tramo:CHECK (((from_idx >= 0) AND (from_idx < to_idx)))
+TABLAS DE PUBLIC: IGUALES A ANTES (35)
+    code    |  source   |   status   |                          note                          
+------------+-----------+------------+--------------------------------------------------------
+ BLQ-PRUEBA | bloqueo   | cancelada  | liberado al volver atrás la actualización de boletería
+ VTA-PRUEBA | boleteria | confirmada | 
+(2 rows)
+
+revertido_bol_windows_20261214_150233, revertido_coaches_20261214_150233, revertido_reservas_liberadas_20261214_150233
+permisos nuevos que quedan: 0

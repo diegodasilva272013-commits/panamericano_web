@@ -1,0 +1,106 @@
+TAP version 13
+# Subtest: sin caja abierta no se vende; cada uno abre su caja en una ventanilla asignada (no en otra)
+ok 1 - sin caja abierta no se vende; cada uno abre su caja en una ventanilla asignada (no en otra)
+  ---
+  duration_ms: 1989.01742
+  type: 'test'
+  ...
+# Subtest: venta con impresión cancelada o impresora desconectada: el boleto queda emitido y cobrado una sola vez; reimprimir da el mismo número
+ok 2 - venta con impresión cancelada o impresora desconectada: el boleto queda emitido y cobrado una sola vez; reimprimir da el mismo número
+  ---
+  duration_ms: 42.276202
+  type: 'test'
+  ...
+# Subtest: el boletero no puede alterar el precio ni aplicar un descuento sin autorización
+ok 3 - el boletero no puede alterar el precio ni aplicar un descuento sin autorización
+  ---
+  duration_ms: 29.317011
+  type: 'test'
+  ...
+# Subtest: solo directos de terminal a terminal: las salidas retiradas no se venden, los tramos intermedios tampoco, y la vuelta de las 14:15 sigue
+ok 4 - solo directos de terminal a terminal: las salidas retiradas no se venden, los tramos intermedios tampoco, y la vuelta de las 14:15 sigue
+  ---
+  duration_ms: 19.143993
+  type: 'test'
+  ...
+# Subtest: Perico 23:15 del día anterior y San Salvador 00:15 son el mismo viaje: comparten inventario; Perico 01:15 va con las 02:15
+ok 5 - Perico 23:15 del día anterior y San Salvador 00:15 son el mismo viaje: comparten inventario; Perico 01:15 va con las 02:15
+  ---
+  duration_ms: 19.472203
+  type: 'test'
+  ...
+# Subtest: un boletero de turno bloquea sin ser administrador: queda registrado, deja de ofrecerse, sin boleto, venta ni caja
+ok 6 - un boletero de turno bloquea sin ser administrador: queda registrado, deja de ofrecerse, sin boleto, venta ni caja
+  ---
+  duration_ms: 28.843046
+  type: 'test'
+  ...
+# Subtest: la ventanilla B no ve ni opera ventas, cajas ni reportes de la A, aunque tenga el número
+ok 7 - la ventanilla B no ve ni opera ventas, cajas ni reportes de la A, aunque tenga el número
+  ---
+  duration_ms: 19.724374
+  type: 'test'
+  ...
+# Subtest: dos usuarios en turnos que se superponen: cerrar una caja no afecta la otra; el turno nuevo no arrastra nada
+ok 8 - dos usuarios en turnos que se superponen: cerrar una caja no afecta la otra; el turno nuevo no arrastra nada
+  ---
+  duration_ms: 21.350147
+  type: 'test'
+  ...
+# Subtest: descuento de 3 pasajes: el boletero lo pide, un administrador lo aprueba y el código habilita solo eso; historial completo
+ok 9 - descuento de 3 pasajes: el boletero lo pide, un administrador lo aprueba y el código habilita solo eso; historial completo
+  ---
+  duration_ms: 51.884307
+  type: 'test'
+  ...
+# Subtest: el código no sirve vencido, revocado o reemplazado; dos ventas con el mismo código: como máximo una; los intentos se limitan
+ok 10 - el código no sirve vencido, revocado o reemplazado; dos ventas con el mismo código: como máximo una; los intentos se limitan
+  ---
+  duration_ms: 67.492157
+  type: 'test'
+  ...
+# Subtest: el administrador desactiva a un usuario con la sesión abierta: el servidor rechaza sus operaciones y conserva sus registros
+ok 11 - el administrador desactiva a un usuario con la sesión abierta: el servidor rechaza sus operaciones y conserva sus registros
+  ---
+  duration_ms: 8.954308
+  type: 'test'
+  ...
+# Subtest: coche doble del catálogo: todas las boleterías ven sus pisos y posiciones; la hora no cambia; uno simple no muestra piso alto
+ok 12 - coche doble del catálogo: todas las boleterías ven sus pisos y posiciones; la hora no cambia; uno simple no muestra piso alto
+  ---
+  duration_ms: 36.172578
+  type: 'test'
+  ...
+# Subtest: reemplazar un coche con pasajes vendidos o bloqueados: no se pierde ni se libera nada; el conflicto se revisa
+ok 13 - reemplazar un coche con pasajes vendidos o bloqueados: no se pierde ni se libera nada; el conflicto se revisa
+  ---
+  duration_ms: 10.397875
+  type: 'test'
+  ...
+# Subtest: con coche obligatorio (booking.requireCoach), una salida sin asignar no ofrece asientos
+ok 14 - con coche obligatorio (booking.requireCoach), una salida sin asignar no ofrece asientos
+  ---
+  duration_ms: 5.319029
+  type: 'test'
+  ...
+# Subtest: venta sin internet: cupos exclusivos por equipo, sincronización sin duplicar, revisión si no concilia, conciliación
+ok 15 - venta sin internet: cupos exclusivos por equipo, sincronización sin duplicar, revisión si no concilia, conciliación
+  ---
+  duration_ms: 57.859354
+  type: 'test'
+  ...
+# Subtest: la migración se puede volver a correr sin perder nada
+ok 16 - la migración se puede volver a correr sin perder nada
+  ---
+  duration_ms: 40.578803
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12551.649119
