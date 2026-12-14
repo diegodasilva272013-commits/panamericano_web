@@ -195,6 +195,8 @@ Qué ve el público: solo los viajes en curso y los que salen en las próximas 3
 - **Cupos externos** (ERP → Boletería → Cupos externos): se apartan asientos de una salida para una plataforma que vende afuera y se devuelven los que no vendió.
 - **Tiempo real:** todo usa la misma tabla de asientos. Lo vendido por la web, por cualquier boletería o apartado para una plataforma se descuenta en todos lados y la base impide vender dos veces el mismo asiento.
 
+- **Operación diaria (actualización 2026-12-14):** ventanillas y cajas por turno, impresión separada de la venta y reimpresión del mismo boleto, bloqueo de asientos, descuentos de 2 a 5 pasajes con código de un solo uso aprobado por un administrador, solo servicios directos y Perico, catálogo de coches con diagramación y venta sin internet por cupos. Cómo se activa, qué se probó y qué falta definir: `docs/BOLETERIA-OPERACION.md`.
+
 ## A bordo: la app del guarda (`/guarda`)
 
 Para el celular del guarda (se puede "Agregar a pantalla de inicio"). Entra con usuario y contraseña de **guarda** (ERP → Usuarios y permisos → Crear un usuario → Venta: a bordo; o ERP → Boletería → Vendedores y guardas), elige el viaje que está haciendo (aparecen desde 3 horas antes de la salida hasta 1 hora después de la llegada) y tiene cinco secciones abajo:

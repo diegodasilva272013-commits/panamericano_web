@@ -1,0 +1,198 @@
+{
+ "routes": [
+  {
+   "id": "jj-lq",
+   "to": "La Quiaca*",
+   "pre": [
+    "Perico"
+   ],
+   "via": "Tilcara · Humahuaca · Abra Pampa",
+   "from": "San Salvador de Jujuy",
+   "hide": [
+    "04:45",
+    "06:15",
+    "07:45",
+    "08:30",
+    "09:00",
+    "10:45",
+    "11:00",
+    "14:15",
+    "17:00",
+    "18:00",
+    "19:00",
+    "23:00"
+   ],
+   "note": "x",
+   "stops": [
+    "Purmamarca",
+    "Maimará",
+    "Tilcara",
+    "Humahuaca",
+    "Abra Pampa",
+    "La Quiaca"
+   ],
+   "times": [
+    "00:15",
+    "02:15",
+    "04:45",
+    "06:15",
+    "07:45",
+    "08:30",
+    "09:00",
+    "09:30",
+    "10:45",
+    "11:00",
+    "13:15",
+    "14:15",
+    "15:00",
+    "17:00",
+    "18:00",
+    "19:00",
+    "20:10",
+    "23:00"
+   ],
+   "direct": [
+    "00:15",
+    "02:15",
+    "09:30",
+    "13:15",
+    "15:00",
+    "20:10"
+   ],
+   "passes": {
+    "00:15": {
+     "Perico": "23:15",
+     "Tilcara": "01:45",
+     "Maimará": "no",
+     "Humahuaca": "02:15",
+     "La Quiaca": "04:45",
+     "Abra Pampa": "03:30",
+     "Purmamarca": "no"
+    },
+    "02:15": {
+     "Perico": "01:15",
+     "Tilcara": "03:45",
+     "Maimará": "no",
+     "Humahuaca": "04:15",
+     "La Quiaca": "06:50",
+     "Abra Pampa": "06:00",
+     "Purmamarca": "no"
+    },
+    "09:30": {
+     "Tilcara": "10:55",
+     "Maimará": "no",
+     "Humahuaca": "11:30",
+     "La Quiaca": "13:40",
+     "Abra Pampa": "12:50",
+     "Purmamarca": "no"
+    },
+    "13:15": {
+     "Tilcara": "14:35",
+     "Maimará": "no",
+     "Humahuaca": "15:15",
+     "La Quiaca": "17:15",
+     "Abra Pampa": "16:30",
+     "Purmamarca": "no"
+    },
+    "15:00": {
+     "Tilcara": "16:30",
+     "Maimará": "no",
+     "Humahuaca": "17:15",
+     "La Quiaca": "19:15",
+     "Abra Pampa": "18:30",
+     "Purmamarca": "no"
+    },
+    "20:10": {
+     "Tilcara": "21:30",
+     "Maimará": "no",
+     "Humahuaca": "22:30",
+     "La Quiaca": "00:45",
+     "Abra Pampa": "23:30",
+     "Purmamarca": "no"
+    }
+   },
+   "retired": [
+    "10:45",
+    "11:00",
+    "14:15",
+    "17:00",
+    "18:00",
+    "19:00",
+    "23:00"
+   ],
+   "service": "Ruta 9"
+  },
+  {
+   "id": "jj-iru",
+   "to": "Iruya",
+   "from": "San Salvador de Jujuy",
+   "stops": [
+    "Humahuaca",
+    "Iruya"
+   ],
+   "times": [
+    "06:15",
+    "09:00"
+   ]
+  },
+  {
+   "id": "lq-jj",
+   "to": "Jujuy",
+   "from": "La Quiaca",
+   "hide": [
+    "07:15",
+    "10:40",
+    "18:00",
+    "19:30",
+    "21:00",
+    "23:00"
+   ],
+   "stops": [
+    "Abra Pampa",
+    "Humahuaca",
+    "Tilcara",
+    "Maimará",
+    "Purmamarca",
+    "San Salvador de Jujuy"
+   ],
+   "times": [
+    "03:00",
+    "07:15",
+    "09:20",
+    "10:40",
+    "13:15",
+    "14:15",
+    "16:00",
+    "18:00",
+    "19:30",
+    "21:00",
+    "23:00"
+   ],
+   "direct": [
+    "03:00",
+    "09:20",
+    "13:15",
+    "14:15",
+    "16:00"
+   ],
+   "passes": {
+    "14:15": {
+     "Perico": "19:30",
+     "San Salvador de Jujuy": "18:40"
+    },
+    "16:00": {
+     "Perico": "21:30",
+     "San Salvador de Jujuy": "20:50"
+    }
+   }
+  }
+ ],
+ "booking": {
+  "enabled": true,
+  "maxSeats": 6,
+  "daysAhead": 60,
+  "directOnly": true,
+  "holdMinutes": 5,
+  "cutoffMinutes": 30
+ }
+}
