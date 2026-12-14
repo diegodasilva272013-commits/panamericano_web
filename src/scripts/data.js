@@ -68,7 +68,11 @@ export const serves = (r, time, stop) => {
   return !(v !== undefined && v !== null && ["", "no", "x", "no entra"].includes(String(v).trim().toLowerCase()));
 };
 // ¿Esa salida se muestra en la web? En el panel se puede ocultar cada salida (por ejemplo, para empezar solo con los servicios directos).
-export const shown = (r, time) => !(r.hide || []).includes(time);
+// Además: una salida retirada de la oferta (route.retired) no se muestra, y si la empresa prendió "solo directos"
+// (booking.directOnly) solo se muestran las salidas marcadas como directas (route.direct).
+export const shown = (r, time) => !(r.hide || []).includes(time) && !(r.retired || []).includes(time) && (!BOOKING?.directOnly || (r.direct || []).includes(time));
+// Con "solo directos" se vende de terminal a terminal: el único destino de un servicio es su última parada.
+export const sellsTo = (r, stop) => !BOOKING?.directOnly || stop === (r.stops || []).at(-1);
 // Algunos coches vienen de Perico (antes de San Salvador de Jujuy) o siguen hasta Perico (después): lo informa la empresa en el horario de paso.
 export function periEnds(r, time) {
   const v = r.passes?.[time]?.Perico;
@@ -79,11 +83,11 @@ export function periEnds(r, time) {
   return r.from === "San Salvador de Jujuy" ? { kind: "viene", time: t } : { kind: "sigue", time: t };
 }
 // destinos del origen: solo los que tienen al menos una salida visible que de verdad para ahí
-export const destinationsFor = (origin) => [...new Set(ROUTES.filter((r) => r.from === origin).flatMap((r) => r.stops.filter((s) => (r.times || []).some((t) => shown(r, t) && serves(r, t, s)))))];
+export const destinationsFor = (origin) => [...new Set(ROUTES.filter((r) => r.from === origin).flatMap((r) => r.stops.filter((s) => sellsTo(r, s) && (r.times || []).some((t) => shown(r, t) && serves(r, t, s)))))];
 
 export function search(origin, dest) {
   const out = [];
-  ROUTES.filter((r) => r.from === origin && r.stops.includes(dest)).forEach((r) =>
+  ROUTES.filter((r) => r.from === origin && r.stops.includes(dest) && sellsTo(r, dest)).forEach((r) =>
     r.times.forEach((t) => { if (shown(r, t) && serves(r, t, dest)) out.push({ time: t, service: r.service, days: r.days?.[t], note: r.note, route: r.id, peri: periEnds(r, t) }); })
   );
   return out.sort((a, b) => a.time.localeCompare(b.time));

@@ -5,6 +5,11 @@ const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toL
 export const samePlace = (a, b) => norm(a) === norm(b);
 export const short = (n) => ({ "San Salvador de Jujuy": "Jujuy" }[n] || String(n || "").replace(/\*$/, ""));
 export const stopsOf = (r) => [r.from, ...(r.stops || [])];
+// Paradas ANTES del origen (route.pre, por ejemplo Perico antes de San Salvador de Jujuy): índices negativos.
+// -1 es la anterior al origen. Así un coche que viene de Perico es la MISMA salida (mismo viaje e inventario).
+export const preOf = (r) => r?.pre || [];
+export const placeOf = (r, i) => (i >= 0 ? stopsOf(r)[i] : preOf(r)[preOf(r).length + i]);
+export const lastIdx = (r) => (r?.stops || []).length;
 
 // ¿Esa salida corre ese día? ("mar · jue · vie", "domingos", "lunes a viernes"...). Sin aclaración: todos los días.
 const DOW = ["dom", "lun", "mar", "mie", "jue", "vie", "sab"];
@@ -20,7 +25,7 @@ export function runsOn(txt, iso) {
 // Horario publicado en el panel: minutos desde la salida del origen hasta cada parada (Horarios → Horario de paso por parada).
 // Devuelve null si esa parada todavía no tiene horario cargado: nunca se inventa una hora.
 export const minutes = (hm) => { const [h, m] = String(hm).split(":").map(Number); return h * 60 + m; };
-export const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(((m % 60) + 60) % 60).padStart(2, "0")}`;
+export const hhmm = (m) => { const x = ((Math.round(m) % 1440) + 1440) % 1440; return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`; };
 const addDaysIso = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 // Minutos desde que sale del origen hasta la parada i, PARA ESA SALIDA. Fuente, en este orden:
 //  1) "Horario de paso por salida" del panel (route.passes[salida][parada] = "HH:MM", o "no" si el coche no entra ahí);
@@ -30,6 +35,13 @@ const isNo = (v) => ["", "no", "x", "no entra"].includes(String(v ?? "").trim().
 const CLOCK = /^(\d{1,2}):(\d{2})$/;
 export function passMin(route, originTime, i) {
   if (i === 0) return 0;
+  if (i < 0) {
+    // parada anterior al origen: hace falta la hora de paso de ESA salida; si la hora es mayor que la del origen, es del día anterior
+    const m = CLOCK.exec(String(route.passes?.[originTime]?.[placeOf(route, i)] ?? "").trim());
+    if (!m) return "no";
+    let d = +m[1] * 60 + +m[2] - minutes(originTime); if (d > 0) d -= 1440;
+    return d;
+  }
   const name = stopsOf(route)[i], p = route.passes?.[originTime];
   if (p && Object.prototype.hasOwnProperty.call(p, name)) {
     const v = p[name];
@@ -46,26 +58,44 @@ export function passAt(route, originIso, originTime, i) {
   const off = passMin(route, originTime, i);
   if (off == null || off === "no") return null;
   const abs = minutes(originTime) + off;
-  return { date: addDaysIso(originIso, Math.floor(abs / 1440)), time: hhmm(abs % 1440), min: abs % 1440 };
+  return { date: addDaysIso(originIso, Math.floor(abs / 1440)), time: hhmm(abs), min: ((abs % 1440) + 1440) % 1440 };
+}
+
+// ¿Se ofrece ese tramo de esa salida? Mismas reglas que la base (bol_offer_error): salidas retiradas nunca; con
+// booking.directOnly, solo salidas marcadas como directas y solo de terminal a terminal. Devuelve null o el motivo.
+export function offerError(route, time, a, b, cfg = {}) {
+  if ((route.retired || []).includes(time)) return `La salida de las ${time} fue retirada de la oferta.`;
+  if (a < 0 && passMin(route, time, a) === "no") return `El coche de las ${time} no sale de ${placeOf(route, a)}.`;
+  if (cfg.directOnly) {
+    if (!(route.direct || []).includes(time)) return `Por ahora solo se venden servicios directos y el de las ${time} no lo es.`;
+    if (a > 0 || b !== lastIdx(route)) return "Por ahora solo se venden pasajes de terminal a terminal, sin tramos intermedios.";
+  }
+  return null;
 }
 
 // Salidas que suben pasajeros en esta boletería ese día, en los dos sentidos de cada servicio.
 // Un coche que sale de noche puede pasar por la parada después de medianoche: por eso se miran también las salidas del día anterior.
 // `date` y `time` son los del origen (así se guarda la venta); `board` es cuándo pasa por esta boletería.
-export function departures(routes, boleteria, iso) {
+export function departures(routes, boleteria, iso, cfg = {}) {
   const out = [];
   for (const r of routes || []) {
-    const st = stopsOf(r), idx = st.findIndex((s, i) => i < st.length - 1 && samePlace(s, boleteria));
-    if (idx < 0) continue;
-    for (const od of [addDaysIso(iso, -1), iso]) {
+    const st = stopsOf(r), pre = preOf(r);
+    // índice de esta boletería en el servicio: una parada anterior al origen (negativo), el origen o una parada intermedia
+    const pi = pre.findIndex((s) => samePlace(s, boleteria));
+    const idx = pi >= 0 ? pi - pre.length : st.findIndex((s, i) => i < st.length - 1 && samePlace(s, boleteria));
+    if (pi < 0 && idx < 0) continue;
+    // un coche que sale de noche pasa por la parada al día siguiente, y uno que viene de antes del origen pasa el día anterior
+    for (const od of [addDaysIso(iso, -1), iso, addDaysIso(iso, 1)]) {
       for (const t of r.times || []) {
         if (r.days?.[t] && !runsOn(r.days[t], od)) continue;
         if (!enters(r, t, idx)) continue; // ese coche no entra en esta parada (por ejemplo "NO ENTRA" en el horario de la empresa)
         const board = passAt(r, od, t, idx);
         if (board ? board.date !== iso : od !== iso) continue; // sin horario de paso cargado: se muestra el día que sale del origen
-        const dests = st.slice(idx + 1).map((name, k) => ({ name, idx: idx + 1 + k, arrive: passAt(r, od, t, idx + 1 + k) })).filter((d) => enters(r, t, d.idx));
+        const dests = st.slice(Math.max(idx + 1, 1)).map((name, k) => { const di = Math.max(idx + 1, 1) + k; return { name, idx: di, arrive: passAt(r, od, t, di) }; })
+          .filter((d) => enters(r, t, d.idx) && !offerError(r, t, idx, d.idx, cfg));
         if (!dests.length) continue;
-        out.push({ key: `${r.id}|${od}|${t}`, route: r, routeId: r.id, date: od, time: t, idx, stops: st, board, dests, sortMin: board ? board.min : minutes(t) });
+        out.push({ key: `${r.id}|${od}|${t}`, route: r, routeId: r.id, date: od, time: t, idx, stops: st, board, dests, sortMin: board ? board.min : minutes(t),
+          direct: (r.direct || []).includes(t) });
       }
     }
   }
@@ -79,8 +109,11 @@ export const departed = (dep, nowMin) => (dep.board ? nowMin > dep.board.min + 1
 // Horas de un boleto (sube / llega), a partir de lo publicado en el panel.
 export function ticketTimes(route, originIso, originTime, fromName, toName) {
   if (!route) return {};
-  const st = stopsOf(route), a = st.findIndex((x) => samePlace(x, fromName)), b = st.findIndex((x, i) => i > a && samePlace(x, toName));
-  return { origin: a === 0, board: a >= 0 ? passAt(route, originIso, originTime, a) : null, arrive: b >= 0 ? passAt(route, originIso, originTime, b) : null };
+  const st = stopsOf(route), pre = preOf(route), pi = pre.findIndex((x) => samePlace(x, fromName));
+  const a = pi >= 0 ? pi - pre.length : st.findIndex((x) => samePlace(x, fromName)), b = st.findIndex((x, i) => i > Math.max(a, 0) && samePlace(x, toName));
+  const ok = pi >= 0 || a >= 0;
+  // sale de su terminal (origen del servicio, o una parada anterior al origen de donde arranca ese coche)
+  return { origin: a <= 0 && ok, board: ok ? passAt(route, originIso, originTime, a) : null, arrive: b >= 0 ? passAt(route, originIso, originTime, b) : null };
 }
 
 // Asientos del coche en orden de la grilla (fila por fila), sin pasillos.
@@ -115,6 +148,7 @@ export function bestSeats(bus, taken, a, b, n) {
 
 // Precio de un tramo con las tarifas del panel (precio acumulado desde el origen); null si falta.
 export function fareOf(route, a, b) {
+  if (a < 0) { const v = Number(route.preFares?.[placeOf(route, a)]?.[placeOf(route, b)]); return Number.isFinite(v) && v > 0 ? v : null; }
   const st = stopsOf(route), f = route.fares || {};
   const pa = a === 0 ? 0 : Number(f[st[a]]), pb = Number(f[st[b]]);
   return Number.isFinite(pa) && Number.isFinite(pb) && pb > pa ? pb - pa : null;
@@ -122,3 +156,26 @@ export function fareOf(route, a, b) {
 
 export const money = (n) => "$ " + Math.round(Number(n) || 0).toLocaleString("es-AR");
 export const docPretty = (d) => { const x = String(d || "").replace(/\D/g, ""); return x.length >= 7 && x.length <= 8 ? Number(x).toLocaleString("es-AR") : String(d || ""); };
+
+// Mapa de asientos de una salida tal como lo manda la base (bol_trip_state → map): pisos con filas, posiciones
+// (ventanilla/pasillo) y estado: 'asignado' (coche del catálogo), 'provisorio' (plano general del servicio) o 'pendiente'.
+export const mapSeats = (map) => (map?.seats || []).map(String);
+export const mapFloors = (map) => (map?.floors || []).filter((f) => (f.rows || []).length);
+// Posición de un asiento: la del catálogo; en un plano provisorio se deduce de la grilla (borde = ventanilla, junto al pasillo = pasillo).
+export function seatPos(map, seat) {
+  if (map?.pos?.[seat]) return map.pos[seat];
+  for (const f of mapFloors(map)) for (const row of f.rows) {
+    const i = row.findIndex((s) => String(s) === String(seat));
+    if (i < 0) continue;
+    return i === 0 || i === row.length - 1 || row[i - 1] == null && row[i + 1] == null ? "ventanilla" : "pasillo";
+  }
+  return null;
+}
+// Estado de un asiento en el tramo [a, b): libre, o el de la operación que lo ocupa (vendido, reservado, bloqueado, contingencia).
+export function seatState(taken, seat, a, b) {
+  const t = (taken || []).find((x) => String(x.seat) === String(seat) && x.from < b && a < x.to);
+  return t ? (t.kind || "vendido") : "libre";
+}
+export const freeInMap = (map, taken, a, b) => mapSeats(map).filter((s) => freeIn(taken, s, a, b));
+// Propone asientos juntos con el mapa de la base (filas de cada piso).
+export const bestSeatsMap = (map, taken, a, b, n) => bestSeats({ rows: mapFloors(map).flatMap((f) => f.rows) }, taken, a, b, n);

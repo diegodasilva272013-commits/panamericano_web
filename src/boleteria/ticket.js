@@ -25,13 +25,26 @@ export function ticketHtml(t, { routeName = "", seller = "", reprint = false, ti
     </dl>
     <div class="tk__seat"><span>Asiento</span><b>${esc(t.seat)}</b></div>
     ${who || t.doc ? `<p class="tk__pax">${who}${who && t.doc ? "<br>" : ""}${t.doc ? "DNI " + esc(docPretty(t.doc)) : ""}</p>` : ""}
-    <p class="tk__price">${t.price != null ? money(t.price) : ""} · ${t.method === "efectivo" ? "Efectivo" : "Mercado Pago"}</p>
-    <div class="tk__code"><div class="tk__qr">${qrSvg(verifyUrl(t.code))}</div><div><span>Código</span><b>${esc(t.code)}</b><small>Verificalo escaneando el QR</small></div></div>
-    <footer class="tk__foot">Emitido ${esc(fStamp(t.issued_at))} · ${esc(t.boleteria)}${seller ? " · " + esc(seller) : ""}<br>Venta ${esc(t.sale)} · No válido como factura</footer>
+    <p class="tk__price">${t.price != null ? money(t.price) : ""} · ${t.method === "efectivo" ? "Efectivo" : "Mercado Pago"}${Number(t.discount) > 0 ? `<br><small>Tarifa ${money(t.original)} · descuento autorizado ${esc(t.discount_ref || "")} −${money(t.discount)}</small>` : ""}</p>
+    ${t.offline
+      ? `<div class="tk__code tk__code--off"><div><span>Boleto emitido sin conexión</span><b>${esc(t.local_ref)}</b><small>Se registra y se valida cuando vuelve internet.</small></div></div>`
+      : `<div class="tk__code"><div class="tk__qr">${qrSvg(verifyUrl(t.code))}</div><div><span>Código</span><b>${esc(t.code)}</b><small>Verificalo escaneando el QR${t.local_ref ? " · emitido sin conexión como " + esc(t.local_ref) : ""}</small></div></div>`}
+    <footer class="tk__foot">Emitido ${esc(fStamp(t.issued_at))} · ${esc(t.window || t.boleteria)}${seller ? " · " + esc(seller) : ""}<br>${t.sale ? "Venta " + esc(t.sale) + " · " : ""}No válido como factura</footer>
   </article>`;
 }
 
-// Imprime los boletos: los arma en un área oculta, abre el diálogo de impresión y la limpia.
+// Ancho del papel de la impresora de este equipo (se elige en la pestaña Equipo): 80 mm, 58 mm u hoja A4.
+const PAPER = { "80": { page: "80mm auto", margin: "2mm 3mm", width: "72mm" }, "58": { page: "58mm auto", margin: "1mm 2mm", width: "52mm" }, a4: { page: "A4", margin: "12mm", width: "72mm" } };
+export function setPaper(kind) {
+  const p = PAPER[kind] || PAPER["80"];
+  let st = document.getElementById("paper-style");
+  if (!st) { st = document.createElement("style"); st.id = "paper-style"; document.head.append(st); }
+  st.textContent = `@page ticket{size:${p.page};margin:${p.margin}} .tk{width:${p.width}}`;
+}
+
+// Abre el diálogo de impresión del sistema (ahí se elige la impresora). Resuelve cuando el diálogo se cierra; si el
+// navegador no puede imprimir, rechaza. La venta YA está guardada: imprimir nunca la deshace ni la repite.
+// Ojo: que el diálogo se haya abierto NO prueba que el papel salió; eso lo confirma el operador.
 export function printTickets(tickets, opts = {}) {
   let area = document.getElementById("print-area");
   if (!area) { area = document.createElement("div"); area.id = "print-area"; document.body.append(area); }
@@ -39,7 +52,7 @@ export function printTickets(tickets, opts = {}) {
   const imgs = [...area.querySelectorAll("img")];
   return Promise.all(imgs.map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; })))).then(() => {
     document.body.classList.add("is-printing");
-    window.print();
-    setTimeout(() => document.body.classList.remove("is-printing"), 400);
+    try { window.print(); }
+    finally { setTimeout(() => document.body.classList.remove("is-printing"), 400); }
   });
 }

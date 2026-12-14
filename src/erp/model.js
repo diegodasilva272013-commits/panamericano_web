@@ -4,9 +4,11 @@
 export const METHODS = { efectivo: "Efectivo", transferencia: "Transferencia", mercadopago: "Mercado Pago", tarjeta: "Tarjeta", otro: "Otro" };
 export const CATEGORIES = { combustible: "Combustible", peajes: "Peajes", sueldos: "Sueldos", mantenimiento: "Mantenimiento", seguros: "Seguros", impuestos: "Impuestos y tasas", comisiones: "Comisiones", otros: "Otros" };
 export const STATUS = { pendiente: "Por confirmar", confirmada: "Confirmada", cancelada: "Cancelada" };
-export const PAY = { sin_cobrar: "Sin cobrar", parcial: "Cobro parcial", pagada: "Pagada", de_mas: "Cobrado de más", a_devolver: "A devolver", sin_tarifa: "Sin tarifa", sin_movimiento: "Sin cobros", cupo: "Cupo externo" };
+export const PAY = { sin_cobrar: "Sin cobrar", parcial: "Cobro parcial", pagada: "Pagada", de_mas: "Cobrado de más", a_devolver: "A devolver", sin_tarifa: "Sin tarifa", sin_movimiento: "Sin cobros", cupo: "Apartado (no se cobra)" };
 // De dónde vino cada reserva
-export const SOURCE = (r) => (r.source === "web" ? "web" : r.source === "externo" ? `cupo ${r.boleteria || "externo"}` : r.source === "boleteria" ? `boletería ${r.boleteria || ""}`.trim() : "cargada a mano");
+export const SOURCE = (r) => (r.source === "web" ? "web" : r.source === "externo" ? `cupo ${r.boleteria || "externo"}` : r.source === "bloqueo" ? `bloqueado en ${r.boleteria || "boletería"}` : r.source === "contingencia" ? "apartado para venta sin internet" : r.source === "boleteria" ? `boletería ${r.boleteria || ""}`.trim() : "cargada a mano");
+// asientos ocupados que no son pasajeros ni se cobran: cupos externos, bloqueos de boletería y apartados para la venta sin internet
+export const NOT_SALE = new Set(["externo", "bloqueo", "contingencia"]);
 
 const TZ = "America/Argentina/Jujuy";
 const MONEY = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
@@ -59,7 +61,7 @@ export function bookings(resRows, payRows) {
     else if (balance > 0) pay = "parcial";
     else if (balance < 0) pay = "de_mas";
     else pay = "pagada";
-    if (f.source === "externo" && status !== "cancelada") pay = "cupo"; // asientos apartados para una plataforma externa: no se cobran acá
+    if (NOT_SALE.has(f.source) && status !== "cancelada") pay = "cupo"; // asientos apartados (plataforma externa, bloqueo o venta sin internet): no se cobran acá
     out.push({
       code, rows, live, status, total, noFare, net, balance, pay, pays: mine.sort((a, b) => String(b.paid_at).localeCompare(String(a.paid_at)) || String(b.created_at).localeCompare(String(a.created_at))),
       date: iso(f.trip_date), time: f.trip_time, route: f.route_id, from: f.from_name, to: f.to_name,
@@ -88,7 +90,7 @@ export function passengers(resRows, bks) {
   const bkOf = new Map(bks.map((b) => [b.code, b]));
   const m = new Map();
   for (const r of resRows) {
-    if (r.status === "cancelada" || r.source === "externo") continue;
+    if (r.status === "cancelada" || NOT_SALE.has(r.source)) continue;
     const doc = digits(r.passenger_doc), ph = digits(r.phone);
     const key = doc ? "d" + doc : ph ? "t" + ph + "|" + String(r.passenger_name).trim().toLowerCase() : "n" + String(r.passenger_name).trim().toLowerCase();
     if (!m.has(key)) m.set(key, { key, name: r.passenger_name, doc: r.passenger_doc, phone: r.phone, email: r.email, seats: 0, codes: new Set(), trips: new Set(), last: "", next: "" });

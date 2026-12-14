@@ -72,6 +72,11 @@ export function busesSection({ draft, dirty }) {
         field({ label: "Se cierra minutos antes de salir", type: "number", value: bk.cutoffMinutes, help: "Por ejemplo 30: media hora antes de la salida ya no se puede reservar por la web.", onInput: (v) => { bk.cutoffMinutes = Math.max(0, Math.min(1440, Math.round(+v) || 0)); dirty(); } })),
       h("div", { class: "grid3" },
         field({ label: "Minutos para pagar (0 = no vence)", type: "number", value: bk.holdMinutes ?? 0, help: "Con el pago online activado, por ejemplo 30: si no pagan en ese tiempo, el asiento se libera solo. Dejalo en 0 hasta que Mercado Pago y Talo estén funcionando.", onInput: (v) => { bk.holdMinutes = Math.max(0, Math.min(1440, Math.round(+v) || 0)); dirty(); } })),
+      h("div", { class: "grid3" },
+        check({ label: "Solo servicios directos, de terminal a terminal", value: !!bk.directOnly, onChange: (v) => { if (v) bk.directOnly = true; else delete bk.directOnly; dirty(); } }),
+        check({ label: "Vender solo salidas con coche asignado (mapa real)", value: !!bk.requireCoach, onChange: (v) => { if (v) bk.requireCoach = true; else delete bk.requireCoach; dirty(); } }),
+        check({ label: "Venta sin internet habilitada (solo con la prueba aprobada)", value: !!bk.offlineEnabled, onChange: (v) => { if (v) bk.offlineEnabled = true; else delete bk.offlineEnabled; dirty(); } })),
+      h("p", { class: "hint" }, "Solo directos: la web y la boletería ofrecen únicamente las salidas marcadas «Directo» en Horario de paso por salida, sin tramos intermedios. Coche asignado: sin un coche con mapa validado (Gestión → Coches y diagramación) la salida no vende asientos. Venta sin internet: no la prendas hasta probar con una PC real el corte, el reinicio y la sincronización."),
       field({ label: "Aviso debajo del formulario y en el pasaje", long: true, rows: 3, value: bk.legal, help: "Se lee al terminar la reserva. Contá cómo se confirma y cómo se paga.", onInput: (v) => { bk.legal = v; dirty(); } })),
     group("Coches", "El plano de asientos de cada tipo de coche. Después elegís cuál usa cada servicio en Horarios de salida.",
       listEditor({ id: "buses", items: draft.buses, onChange: dirty, addLabel: "Agregar un coche", min: 1, max: 12, title: (b) => b.name || "Coche", sub: (b) => `${countSeats(b)} asientos`,
@@ -96,8 +101,15 @@ export function routeBookingFields(r, draft, dirty) {
         return h("label", { class: "fares__row" }, h("span", {}, p), h("span", { class: "fares__in" }, "$", inp));
       }));
   };
+  // tarifa desde una parada anterior al origen (Perico) hasta la terminal de destino: route.preFares[parada][destino]
+  const drawPre = () => (r.pre || []).map((p) => {
+    const last = (r.stops || []).at(-1); if (!last) return null;
+    const inp = h("input", { type: "number", min: 0, step: 50, inputmode: "numeric", value: r.preFares?.[p]?.[last] ?? "", placeholder: "—", "aria-label": `Precio desde ${p} hasta ${last}` });
+    inp.addEventListener("input", () => { const n = inp.value === "" ? null : Math.max(0, Math.round(+inp.value)); r.preFares = r.preFares || {}; r.preFares[p] = r.preFares[p] || {}; if (!n) delete r.preFares[p][last]; else r.preFares[p][last] = n; if (!Object.keys(r.preFares[p]).length) delete r.preFares[p]; if (!Object.keys(r.preFares).length) delete r.preFares; dirty(); });
+    return h("label", { class: "fares__row" }, h("span", {}, `${p} → ${last}`), h("span", { class: "fares__in" }, "$", inp));
+  });
   const det = h("details", { class: "adv" }, h("summary", {}, "Tarifas por parada"), fares);
-  det.addEventListener("toggle", () => { if (det.open) draw(); });
+  det.addEventListener("toggle", () => { if (det.open) { draw(); fares.append(...drawPre().filter(Boolean)); } });
   // horario de paso POR SALIDA: cada coche tiene sus propias horas en cada parada (así lo pasa la empresa).
   // Vacío = todavía no cargado · "no" = ese coche no entra en la parada.
   const pass = h("div", { class: "pass" });
@@ -110,15 +122,18 @@ export function routeBookingFields(r, draft, dirty) {
   };
   const drawPass = () => {
     r.passes = r.passes || {};
-    const stops = r.stops || [], times = r.times || [];
-    if (!times.length || !stops.length) { pass.replaceChildren(h("p", { class: "hint" }, "Cargá primero las salidas y las paradas de este servicio.")); return; }
-    const head = h("tr", {}, h("th", {}, `Sale de ${r.from || "origen"}`), h("th", {}, "En la web"), ...stops.map((p) => h("th", {}, p)));
+    const stops = [...(r.pre || []), ...(r.stops || [])], times = r.times || [];
+    if (!times.length || !(r.stops || []).length) { pass.replaceChildren(h("p", { class: "hint" }, "Cargá primero las salidas y las paradas de este servicio.")); return; }
+    // listas por salida: hide (oculta en la web), direct (servicio directo), retired (retirada de la oferta, queda el historial)
+    const flag = (key, t, label, inverse = false) => {
+      const has = (r[key] || []).includes(t);
+      const cb = h("input", { type: "checkbox", checked: inverse ? !has : has, "aria-label": `${label} · salida de las ${t}` });
+      cb.addEventListener("change", () => { const set = new Set(r[key] || []); if (cb.checked !== inverse) set.add(t); else set.delete(t); if (set.size) r[key] = [...set].sort(); else delete r[key]; dirty(); });
+      return h("td", { class: "pass__web" }, cb);
+    };
+    const head = h("tr", {}, h("th", {}, `Sale de ${r.from || "origen"}`), h("th", {}, "En la web"), h("th", {}, "Directo"), h("th", {}, "Retirada"), ...stops.map((p) => h("th", {}, (r.pre || []).includes(p) ? `${p} (antes)` : p)));
     const rows = times.map((t) => h("tr", {}, h("th", { scope: "row" }, t),
-      h("td", { class: "pass__web" }, (() => {
-        const cb = h("input", { type: "checkbox", checked: !(r.hide || []).includes(t), "aria-label": `Mostrar la salida de las ${t} en la web` });
-        cb.addEventListener("change", () => { const hide = new Set(r.hide || []); if (cb.checked) hide.delete(t); else hide.add(t); if (hide.size) r.hide = [...hide].sort(); else delete r.hide; dirty(); });
-        return cb;
-      })()),
+      flag("hide", t, "Mostrar en la web", true), flag("direct", t, "Servicio directo"), flag("retired", t, "Retirada de la oferta"),
       ...stops.map((p) => {
       const inp = h("input", { type: "text", inputmode: "numeric", size: 6, maxlength: 8, value: r.passes[t]?.[p] ?? "", placeholder: "—", "aria-label": `Hora a la que el coche de las ${t} pasa por ${p}` });
       inp.addEventListener("change", () => {
@@ -132,7 +147,11 @@ export function routeBookingFields(r, draft, dirty) {
       });
       return h("td", {}, inp);
     })));
-    pass.replaceChildren(h("p", { class: "hint" }, "\"En la web\": destildalo para ocultar esa salida en el buscador de horarios y en las reservas de la web (por ejemplo, para mostrar solo los servicios directos). La boletería la sigue viendo. La hora a la que cada coche pasa por cada parada, tal cual la pasa la empresa (por ejemplo 10:55). Si pasa después de medianoche, igual (00:45). Escribí \"no\" si ese coche no entra en la parada. Lo que quede vacío se muestra como \"sin horario cargado\"."),
+    const preIn = h("input", { type: "text", value: (r.pre || []).join(", "), placeholder: "Por ejemplo: Perico", "aria-label": "Paradas antes del origen" });
+    preIn.addEventListener("change", () => { const v = preIn.value.split(",").map((x) => x.trim()).filter(Boolean); if (v.length) r.pre = v; else delete r.pre; dirty(); drawPass(); });
+    pass.replaceChildren(h("label", { class: "field" }, h("span", {}, "Paradas antes del origen (de donde viene el coche, separadas por coma)"), preIn),
+      h("p", { class: "hint" }, "Una parada antes del origen es la misma salida: comparte los asientos. Su hora va en la columna «(antes)»; si es mayor que la de la salida (23:15 para la de las 00:15), es del día anterior. «Directo»: la salida es un servicio directo (con «solo directos» prendido, solo se venden esas, de terminal a terminal). «Retirada»: no se ofrece ni se vende, pero su historial de ventas queda."),
+      h("p", { class: "hint" }, "\"En la web\": destildalo para ocultar esa salida en el buscador de horarios y en las reservas de la web (por ejemplo, para mostrar solo los servicios directos). La boletería la sigue viendo. La hora a la que cada coche pasa por cada parada, tal cual la pasa la empresa (por ejemplo 10:55). Si pasa después de medianoche, igual (00:45). Escribí \"no\" si ese coche no entra en la parada. Lo que quede vacío se muestra como \"sin horario cargado\"."),
       h("div", { class: "pass__scroll" }, h("table", {}, h("thead", {}, head), h("tbody", {}, ...rows))));
   };
   const detMins = h("details", { class: "adv" }, h("summary", {}, "Horario de paso por salida"), pass);

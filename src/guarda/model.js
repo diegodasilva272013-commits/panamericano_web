@@ -55,5 +55,5 @@ export function byStop(trip, passengers) {
   return [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([idx, list]) => ({ idx, name: st[idx] || list[0]?.from_name, list, boarded: list.filter((p) => p.boarded_at).length }));
 }
 
-export const sourceLabel = (p) => (p.source === "web" ? "Web" : p.source === "externo" ? `Cupo ${p.channel || ""}`.trim() : p.source === "admin" ? "Administración" : p.channel === "A bordo" ? "A bordo" : `Boletería ${p.channel || ""}`.trim());
+export const sourceLabel = (p) => (p.source === "web" ? "Web" : p.source === "externo" ? `Cupo ${p.channel || ""}`.trim() : p.source === "bloqueo" ? "Bloqueado en boletería (sin pasajero)" : p.source === "contingencia" ? "Apartado para venta sin internet" : p.source === "admin" ? "Administración" : p.channel === "A bordo" ? "A bordo" : `Boletería ${p.channel || ""}`.trim());
 export { minutes };

@@ -326,3 +326,10 @@ a.btn{text-decoration:none}
 .facts{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0}
 .facts dt{color:var(--muted,#667);font-size:13px}
 .facts dd{margin:0;overflow-wrap:anywhere}
+
+/* operación de boletería (2026-12-14) */
+.codebig{font:800 26px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.08em;padding:14px 16px;border-radius:10px;background:var(--sheet-2, #f3efe6);text-align:center;user-select:all}
+.filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-bottom:14px}
+.filters .field{min-width:150px}
+.h2{font:700 22px var(--f-display);margin:28px 0 10px}
+b.neg{color:#b81812}

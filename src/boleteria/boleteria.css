@@ -221,3 +221,54 @@
 .price--manual input{font:700 24px var(--f-display);min-height:52px}
 .price--manual small{font-size:13px;color:var(--muted)}
 .price--manual small a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+
+/* ------------------------------------------------------------ operación por ventanilla (2026-12-14) */
+.top__who span{max-width:24ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top__me small{display:block;font-size:11.5px;font-weight:600;color:rgba(243,239,230,.6)}
+.top__pend{min-height:34px;padding:0 12px;border-radius:8px;background:#f3c623;color:#1c1813;font-weight:800;font-size:13px}
+.top--off{border-bottom-color:#f3c623}
+.modes{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:14px}
+.planwrap{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+.planwrap>.hint{margin:0}
+/* estados de un asiento en el tramo: libre, vendido/reservado, bloqueado y apartado para la venta sin internet */
+.seat{position:relative}
+.seat.is-vendido,.seat.is-reservado{background:repeating-linear-gradient(135deg,#e3dccb 0 4px,#efe8d6 4px 8px);color:rgba(28,24,19,.35);cursor:not-allowed;box-shadow:none}
+.seat.is-bloqueado{background:#1c1813;color:#f3efe6;box-shadow:none}
+.seat.is-bloqueado:disabled{opacity:.55;cursor:not-allowed}
+.seat.is-bloqueado.is-on{background:var(--accent);outline:2px dashed #1c1813;outline-offset:2px}
+.seat.is-contingencia{background:repeating-linear-gradient(45deg,#f6e7a6 0 4px,#fbf3cf 4px 8px);color:rgba(28,24,19,.5);cursor:not-allowed;box-shadow:none}
+.seat__pos{position:absolute;right:3px;top:2px;font:700 8.5px var(--f-text);font-style:normal;opacity:.55}
+.sw--block{background:#1c1813}.sw--cont{background:repeating-linear-gradient(45deg,#f6e7a6 0 3px,#fbf3cf 3px 6px)}
+.legend{flex-wrap:wrap}
+.legend__pos{margin-left:auto;font-weight:600}
+/* descuento con autorización */
+.disc{display:flex;flex-direction:column;gap:8px;margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--sheet-2);box-shadow:inset 0 0 0 1px var(--rule-2)}
+.disc summary{cursor:pointer;font-weight:700}
+.disc small{color:var(--muted)}
+.disc--ok{background:rgba(31,140,74,.08);box-shadow:inset 0 0 0 1.5px rgba(31,140,74,.45)}
+.disc input{min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--rule-2);background:#fff;font-size:15px}
+.disc input.mono{font:700 17px ui-monospace,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase}
+.price--disc s{color:var(--muted);font-weight:600;margin-left:auto;margin-right:10px}
+/* comprobante: la impresión es un paso aparte */
+.sold__st{margin-top:10px;font-weight:600}
+.sold__ask{display:flex;align-items:center;gap:8px;margin-top:8px;padding:10px 12px;border-radius:8px;background:rgba(243,198,35,.18)}
+.sold__ask span{font-weight:700;margin-right:auto}
+/* caja, historial y equipo */
+.closebox{display:flex;flex-direction:column;gap:10px;margin:18px 0;padding:16px;border-radius:10px;box-shadow:inset 0 0 0 1.5px var(--ink)}
+.closebox input{min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--rule-2);background:#fff;font-size:15px}
+.histq{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:8px;margin:14px 0}
+.histq input{min-height:42px;padding:0 12px;border-radius:8px;border:1px solid var(--rule-2);background:#fff}
+.eqgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:14px}
+.eqgrid section{display:flex;flex-direction:column;gap:10px}
+.eqgrid select,.eqgrid input[type=text],.eqgrid input:not([type]){min-height:42px;padding:0 10px;border-radius:8px;border:1px solid var(--rule-2);background:#fff}
+.offq{list-style:none;display:flex;flex-direction:column;gap:6px;margin:6px 0}
+.offq li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:var(--sheet-2);font-size:14px}
+.prev{margin-top:18px}
+.prev summary{cursor:pointer;font-weight:700}
+/* sin conexión */
+.bol__main--off{grid-template-columns:1fr}
+.offsale{display:flex;flex-direction:column;gap:8px;max-width:520px;margin-top:18px;padding-top:14px;border-top:1px solid var(--rule-2)}
+.offsale h2{font:700 24px var(--f-display)}
+.offsale select,.offsale input{min-height:46px;padding:0 12px;border-radius:8px;border:1px solid var(--rule-2);background:#fff;font-size:15px}
+.tk__code--off{grid-template-columns:1fr}
+@media(max-width:860px){.eqgrid,.histq{grid-template-columns:1fr}}

@@ -6,6 +6,7 @@ import { openBooking } from "./detail.js";
 import { inicio, reservas, salidas, pasajeros } from "./views-ops.js";
 import { cobros, gastos, finanzas } from "./views-money.js";
 import { ventas, vendedores, cupos, avisos } from "./views-bol.js";
+import { ventanillas, cajas, descuentos, coches, contingencia } from "./views-operacion.js";
 import { usuarios } from "./views-users.js";
 import { auditoria } from "./views-audit.js";
 import { mapa } from "./flota/view-live.js";
@@ -31,6 +32,11 @@ const VIEWS = [
   { id: "ventas", label: "Ventas de boletería", icon: "receipt", group: "Boletería", render: ventas, perm: ["boleteria.ventas"] },
   { id: "vendedores", label: "Vendedores y guardas", icon: "users", group: "Boletería", render: vendedores, perm: ["usuarios.ver"] },
   { id: "cupos", label: "Cupos externos", icon: "reservas", group: "Boletería", render: cupos, perm: ["boleteria.cupos"] },
+  { id: "ventanillas", label: "Ventanillas", icon: "users", group: "Boletería", render: ventanillas, perm: ["usuarios.ver", "boleteria.ventas"] },
+  { id: "cajas", label: "Cajas", icon: "coin", group: "Boletería", render: cajas, perm: ["boleteria.ventas"] },
+  { id: "descuentos", label: "Descuentos", icon: "receipt", group: "Boletería", render: descuentos, perm: ["boleteria.descuentos", "boleteria.ventas"] },
+  { id: "contingencia", label: "Venta sin internet", icon: "alert", group: "Boletería", render: contingencia, perm: ["boleteria.contingencia"] },
+  { id: "coches", label: "Coches y diagramación", icon: "bus", group: "Operación", render: coches, perm: ["servicios.coches", "servicios.diagrama"] },
   { id: "mapa", label: "Mapa en vivo", icon: "mapa", group: "Flota", render: mapa, perm: ["flota.ver"] },
   { id: "viajes", label: "Viajes", icon: "ruta", group: "Flota", render: viajes, perm: ["flota.ver"] },
   { id: "alertas", label: "Alertas", icon: "campana", group: "Flota", render: alertas, badge: "alertas", perm: ["flota.ver"] },

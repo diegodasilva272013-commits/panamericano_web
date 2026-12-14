@@ -91,6 +91,15 @@
       ]
     },
     {
+      "source": "/sw-boleteria.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
       "source": "/boleteria",
       "headers": [
         {
