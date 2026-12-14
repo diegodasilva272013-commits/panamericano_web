@@ -1,6 +1,6 @@
 import { h, icon, chip, kpi, table, input, drawer, download, barChart, put, STATUS_TONE, PAY_TONE } from "./kit.js";
 import { toast, confirmBox, plainErr } from "../admin/ui.js";
-import { money, r2, todayJ, addDays, addMonths, monthStart, monthEnd, fmtDay, fmtMonth, cashIn, spend, sold, monthly, toCsv, METHODS, CATEGORIES, STATUS, PAY, inRange } from "./model.js";
+import { money, r2, todayJ, addDays, addMonths, monthStart, monthEnd, fmtDay, fmtMonth, cashIn, spend, sold, monthly, toCsv, METHODS, CATEGORIES, STATUS, PAY, inRange, channelOf, cashByChannel } from "./model.js";
 import { routeName } from "./trips.js";
 import { saveExpense, deleteExpense } from "./api.js";
 import { pageHead } from "./views-ops.js";
@@ -25,7 +25,7 @@ const MP_WHY = { cc_rejected_insufficient_amount: "Fondos insuficientes", cc_rej
   cc_rejected_call_for_authorize: "El banco pide autorizar el pago por teléfono", cc_rejected_card_disabled: "Tarjeta inhabilitada", cc_rejected_high_risk: "Rechazado por seguridad de Mercado Pago", cc_rejected_blacklist: "Tarjeta bloqueada", cc_rejected_duplicated_payment: "Pago repetido", cc_rejected_max_attempts: "Demasiados intentos",
   cc_rejected_invalid_installments: "La tarjeta no acepta esas cuotas", cc_rejected_card_error: "La tarjeta no pudo procesar el pago", cc_rejected_other_reason: "La tarjeta rechazó el pago (sin detalle)", rejected_by_bank: "Rechazado por el banco", rejected_insufficient_data: "Faltaron datos", expired: "No terminó el pago a tiempo", by_payer: "Lo canceló el pasajero" };
 const mpWhy = (r) => MP_WHY[r] || (r ? `Rechazado (${r})` : "Rechazado");
-const CS = { tab: "registrados", preset: "month", method: "", kind: "", limit: 100 };
+const CS = { tab: "registrados", preset: "month", method: "", kind: "", chan: "", win: "", limit: 100 };
 const CPRESETS = { today: "Hoy", month: "Este mes", prev: "Mes anterior", last30: "Últimos 30 días", all: "Todo" };
 const crange = (p, t) => ({ today: [t, t], month: [monthStart(t), monthEnd(t)], prev: [addMonths(monthStart(t), -1), monthEnd(addMonths(monthStart(t), -1))], last30: [addDays(t, -30), t], all: ["", ""] }[p]);
 
@@ -55,10 +55,18 @@ export function cobros(ctx, pre = {}) {
     const d = ctx.data(), bks = ctx.bks(), bkOf = new Map(bks.map((b) => [b.code, b]));
     if (CS.tab === "registrados") {
       const preset = input({ label: "Fechas", options: Object.entries(CPRESETS), value: CS.preset }), method = input({ label: "Forma de pago", options: [["", "Todas"], ...Object.entries(METHODS)], value: CS.method }), kind = input({ label: "Tipo", options: [["", "Cobros y devoluciones"], ["cobro", "Solo cobros"], ["devolucion", "Solo devoluciones"]], value: CS.kind });
+      // dónde entró cada cobro: web, Gestión, cada boletería (y su ventanilla) o a bordo; las opciones salen de los cobros cargados
+      const wins = d.wins || new Map(), ch = (p) => channelOf(p, wins);
+      const chans = new Map(), winsOf = new Set();
+      d.pay.forEach((p) => { const c = ch(p); chans.set(c.key, c.label); if (c.window) winsOf.add(c.window); });
+      const chan = input({ label: "Dónde", options: [["", "Todos"], ...[...chans].sort((x, y) => x[1].localeCompare(y[1]))], value: CS.chan });
+      const win = input({ label: "Ventanilla", options: [["", "Todas"], ...[...winsOf].sort().map((w) => [w, w])], value: CS.win });
       const out = h("div", { class: "vstack" });
       const fill = () => {
         const [a, b] = crange(CS.preset, today);
-        const rows = d.pay.filter((p) => inRange(p.paid_at, a, b) && (!CS.method || p.method === CS.method) && (!CS.kind || p.kind === CS.kind)).sort((x, y) => y.paid_at.localeCompare(x.paid_at) || String(y.created_at).localeCompare(String(x.created_at)));
+        const rows = d.pay.filter((p) => inRange(p.paid_at, a, b) && (!CS.method || p.method === CS.method) && (!CS.kind || p.kind === CS.kind)
+            && (!CS.chan || ch(p).key === CS.chan) && (!CS.win || ch(p).window === CS.win))
+          .sort((x, y) => y.paid_at.localeCompare(x.paid_at) || String(y.created_at).localeCompare(String(x.created_at)));
         const sums = cashIn(rows, "", "");
         put(out, 
           h("div", { class: "kpis kpis--sm" }, kpi({ label: "Cobrado (neto)", value: money(sums.total), sub: `${rows.length} ${rows.length === 1 ? "movimiento" : "movimientos"}` }),
@@ -66,15 +74,16 @@ export function cobros(ctx, pre = {}) {
           table({ label: "Cobros registrados", empty: "No hay cobros registrados con esos filtros.", rows: rows.slice(0, CS.limit), onRow: (p) => bkOf.has(p.code) && ctx.open(p.code), cols: [
             { h: "Fecha", c: (p) => fmtDay(p.paid_at) }, { h: "Reserva", c: (p) => h("span", {}, h("strong", { class: "mono" }, p.code), !bkOf.has(p.code) && h("small", { class: "sub block" }, "reserva borrada")) },
             { h: "Pasajero", c: (p) => bkOf.get(p.code)?.names[0] || "—" }, { h: "Tipo", c: (p) => (p.kind === "devolucion" ? chip("Devolución", "bad") : chip("Cobro", "ok")) },
+            { h: "Dónde", c: (p) => { const c = ch(p); return h("span", {}, c.label, c.window && h("small", { class: "sub block" }, c.window)); } },
             { h: "Forma", c: (p) => METHODS[p.method] || p.method }, { h: "Referencia", c: (p) => p.ref || "—" },
             { h: "Importe", num: true, c: (p) => h("strong", { class: p.kind === "devolucion" ? "neg" : "" }, (p.kind === "devolucion" ? "− " : "") + money(p.amount)) }] }),
           rows.length > CS.limit ? h("button", { type: "button", class: "btn btn--ghost more", onclick: () => { CS.limit += 100; fill(); } }, `Ver más (${rows.length - CS.limit} restantes)`) : null);
         out.dataset.csv = "1"; out._rows = rows;
       };
-      [[preset, "preset"], [method, "method"], [kind, "kind"]].forEach(([f, k]) => f.input.addEventListener("change", () => { CS[k] = f.get(); CS.limit = 100; fill(); }));
+      [[preset, "preset"], [method, "method"], [kind, "kind"], [chan, "chan"], [win, "win"]].forEach(([f, k]) => f.input.addEventListener("change", () => { CS[k] = f.get(); CS.limit = 100; fill(); }));
       fill(); ctx.viewUpdate = () => { draw(); };
-      put(body, h("div", { class: "tools no-print" }, preset.el, method.el, kind.el,
-        h("button", { type: "button", class: "btn btn--ghost", onclick: () => download(`cobros-${today}.csv`, toCsv([["Fecha", (p) => p.paid_at], ["Reserva", (p) => p.code], ["Pasajero", (p) => bkOf.get(p.code)?.names.join(" / ") || ""], ["Tipo", (p) => (p.kind === "devolucion" ? "Devolución" : "Cobro")], ["Forma de pago", (p) => METHODS[p.method]], ["Referencia", (p) => p.ref], ["Importe", (p) => (p.kind === "devolucion" ? -p.amount : p.amount)]], out._rows)) }, icon("down", 18), "Exportar a Excel")), out);
+      put(body, h("div", { class: "tools no-print" }, preset.el, method.el, kind.el, chan.el, winsOf.size ? win.el : null,
+        h("button", { type: "button", class: "btn btn--ghost", onclick: () => download(`cobros-${today}.csv`, toCsv([["Fecha", (p) => p.paid_at], ["Reserva", (p) => p.code], ["Pasajero", (p) => bkOf.get(p.code)?.names.join(" / ") || ""], ["Tipo", (p) => (p.kind === "devolucion" ? "Devolución" : "Cobro")], ["Dónde", (p) => ch(p).label], ["Ventanilla", (p) => ch(p).window], ["Forma de pago", (p) => METHODS[p.method]], ["Referencia", (p) => p.ref], ["Detalle", (p) => p.note], ["Importe", (p) => (p.kind === "devolucion" ? -p.amount : p.amount)]], out._rows)) }, icon("down", 18), "Exportar a Excel")), out);
     } else if (CS.tab === "fallidos") {
       // Reservas de la web con al menos un pago rechazado, o que se vencieron sin pagar: para que la empresa pueda llamar al pasajero.
       const by = new Map();
@@ -213,10 +222,11 @@ export function finanzas(ctx) {
     d.exp.filter((e) => inRange(e.spent_at, a, b) && e.route_id).forEach((e) => { R(e.route_id).spend += e.amount; });
     const unassigned = r2(d.exp.filter((e) => inRange(e.spent_at, a, b) && !e.route_id).reduce((s, e) => s + e.amount, 0));
     const moves = [
-      ...d.pay.filter((p) => inRange(p.paid_at, a, b)).map((p) => ({ date: p.paid_at, type: p.kind === "devolucion" ? "Devolución" : "Cobro", what: `${p.code} · ${ctx.bks().find((x) => x.code === p.code)?.names[0] || "reserva borrada"}`, method: p.method, in: p.kind === "devolucion" ? 0 : p.amount, out: p.kind === "devolucion" ? p.amount : 0, t: p.created_at })),
+      ...d.pay.filter((p) => inRange(p.paid_at, a, b)).map((p) => ({ date: p.paid_at, type: p.kind === "devolucion" ? "Devolución" : "Cobro", what: `${p.code} · ${ctx.bks().find((x) => x.code === p.code)?.names[0] || "reserva borrada"} · ${((c) => c.label + (c.window ? " · " + c.window : ""))(channelOf(p, d.wins || new Map()))}`, method: p.method, in: p.kind === "devolucion" ? 0 : p.amount, out: p.kind === "devolucion" ? p.amount : 0, t: p.created_at })),
       ...d.exp.filter((e) => inRange(e.spent_at, a, b)).map((e) => ({ date: e.spent_at, type: "Gasto", what: `${CATEGORIES[e.category] || e.category}${e.description ? " · " + e.description : ""}`, method: e.method, in: 0, out: e.amount, t: e.created_at })),
     ].sort((x, y) => y.date.localeCompare(x.date) || String(y.t).localeCompare(String(x.t)));
     const share = (v, t) => (t > 0 ? Math.round((v / t) * 100) + "%" : "—");
+    const chanRows = cashByChannel(d.pay, a, b, d.wins || new Map()), chanMethods = Object.keys(cin.by);
     put(out, 
       h("div", { class: "kpis kpis--5" },
         kpi({ label: "Cobrado", value: money(cin.total), sub: "entró a caja (neto de devoluciones)" }), kpi({ label: "Gastos", value: money(sp.total) }),
@@ -226,6 +236,12 @@ export function finanzas(ctx) {
       h("div", { class: "cols" },
         h("section", { class: "panel" }, h("h2", {}, "Cobrado por forma de pago"), Object.keys(cin.by).length ? table({ label: "Cobrado por forma de pago", rows: Object.entries(cin.by).sort((x, y) => y[1] - x[1]), cols: [{ h: "Forma", c: ([m]) => METHODS[m] || m }, { h: "Importe", num: true, c: ([, v]) => money(v) }, { h: "%", num: true, c: ([, v]) => share(v, cin.total) }] }) : h("p", { class: "empty" }, "No hay cobros en este mes.")),
         h("section", { class: "panel" }, h("h2", {}, "Gastos por categoría"), Object.keys(sp.by).length ? table({ label: "Gastos por categoría", rows: Object.entries(sp.by).sort((x, y) => y[1] - x[1]), cols: [{ h: "Categoría", c: ([c]) => CATEGORIES[c] || c }, { h: "Importe", num: true, c: ([, v]) => money(v) }, { h: "%", num: true, c: ([, v]) => share(v, sp.total) }] }) : h("p", { class: "empty" }, "No hay gastos en este mes."))),
+      h("section", { class: "panel" }, h("h2", {}, "Cobrado por canal y ventanilla"),
+        h("p", { class: "hint" }, "Dónde entró la plata del mes: la web, cada boletería y su ventanilla, a bordo o registrada en Gestión. Las cajas de cada turno están en Boletería → Cajas."),
+        chanRows.length ? table({ label: "Cobrado por canal y ventanilla", rows: chanRows, cols: [
+          { h: "Dónde", c: (r) => h("span", {}, r.label, r.window && h("small", { class: "sub block" }, r.window)) },
+          ...chanMethods.map((m) => ({ h: METHODS[m] || m, num: true, c: (r) => (r.by[m] ? money(r.by[m]) : "—") })),
+          { h: "Total", num: true, c: (r) => h("strong", {}, money(r.total)) }, { h: "%", num: true, c: (r) => share(r.total, cin.total) }] }) : h("p", { class: "empty" }, "No hay cobros en este mes.")),
       h("section", { class: "panel" }, h("h2", {}, "Por servicio"), h("p", { class: "hint" }, "Viajes del mes y gastos cargados a ese servicio. Lo cobrado es lo que ya entró por esos viajes."),
         byRoute.size || unassigned ? table({ label: "Resultado por servicio", rows: [...byRoute.values(), ...(unassigned ? [{ id: "", sold: 0, paid: 0, spend: unassigned, pax: 0 }] : [])].sort((x, y) => y.sold - x.sold), cols: [
           { h: "Servicio", c: (r) => (r.id ? routeName(d.content, r.id) : "Gastos sin servicio asignado") }, { h: "Pasajeros", num: true, c: (r) => r.pax || "—" },

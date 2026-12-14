@@ -61,7 +61,8 @@ export function openBooking(ctx, code, opts = {}) {
         { h: "Detalle", c: (p) => h("span", {}, p.kind === "devolucion" ? "Devolución" : "Cobro", " · ", METHODS[p.method] || p.method, p.provider && chip("Automático", "ok"), p.ref && h("small", { class: "sub" }, " " + p.ref)) },
         { h: "Importe", num: true, c: (p) => h("strong", { class: p.kind === "devolucion" ? "neg" : "" }, (p.kind === "devolucion" ? "− " : "") + money(p.amount)) },
         // los cobros que llegaron solos de Mercado Pago o Talo no se anulan: si se borraran, un aviso repetido los volvería a cargar
-        { h: "", cls: "act", c: (p) => p.provider || !ctx.can("cobros.editar") ? null : h("button", { type: "button", class: "ico ico--del ico--sm", "aria-label": `Anular este ${p.kind === "devolucion" ? "movimiento" : "cobro"} de ${money(p.amount)}`, disabled: busy, onclick: async () => {
+        // los cobros de una caja de boletería tampoco: cambiarían la caja de ese turno; se devuelve anulando el boleto (Ventas de boletería)
+        { h: "", cls: "act", c: (p) => p.cash_session_id || p.window_id ? h("small", { class: "sub" }, "de una caja de boletería") : p.provider || !ctx.can("cobros.editar") ? null : h("button", { type: "button", class: "ico ico--del ico--sm", "aria-label": `Anular este ${p.kind === "devolucion" ? "movimiento" : "cobro"} de ${money(p.amount)}`, disabled: busy, onclick: async () => {
           if (await confirmBox(`¿Anular ${p.kind === "devolucion" ? "la devolución" : "el cobro"} de ${money(p.amount)} del ${fmtDay(p.paid_at)}? Se borra del registro y el saldo se recalcula.`, "Anular", "No", { focusCancel: true })) act(() => deletePayment(p.id), "Se anuló el registro.");
         } }, icon("trash", 18)) }], rows: b.pays }) : h("p", { class: "empty" }, "Todavía no se registró ningún cobro."),
       form ? payForm(b) : null);

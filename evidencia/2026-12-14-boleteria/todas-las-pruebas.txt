@@ -8,6 +8,7 @@ directos.test.mjs: # pass 10 # fail 0
 engine.test.mjs: # pass 21 # fail 0 
 envivo.test.mjs: # pass 9 # fail 0 
 export.test.mjs: # pass 10 # fail 0 
+facturacion.test.mjs: # pass 3 # fail 0 
 guarda-model.test.mjs: # pass 5 # fail 0 
 guarda.test.mjs: # pass 6 # fail 0 
 operacion.test.mjs: # pass 16 # fail 0 

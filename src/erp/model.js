@@ -144,3 +144,31 @@ export function toCsv(cols, rows) {
   const cell = (v) => { if (v == null) return ""; if (typeof v === "number") return String(v).replace(".", ","); const s = String(v); return /[;"\n\r]/.test(s) || risky.test(s) ? '"' + (risky.test(s) ? "'" : "") + s.replace(/"/g, '""') + '"' : s; };
   return "﻿" + [cols.map((c) => cell(c[0])).join(";"), ...rows.map((r) => cols.map((c) => cell(c[1](r))).join(";"))].join("\r\n");
 }
+
+/* ---------- por canal y ventanilla ---------- */
+// De dónde vino cada movimiento de dinero, con los datos que guarda la base (nada escrito a mano en el código):
+// payments.boleteria = boletería (o "A bordo") que vendió, window_id / cash_session_id = ventanilla y caja (desde 14/12/2026),
+// provider = pago online automático (Mercado Pago / Talo); lo demás lo registró alguien en Gestión.
+// `wins` = Map id → { name, boleteria } de las ventanillas.
+export function channelOf(p, wins = new Map()) {
+  const w = p.window_id ? wins.get(p.window_id) : null;
+  if (p.boleteria || p.window_id || p.cash_session_id) {
+    const aBordo = /^A bordo/i.test(String(p.note || ""));
+    const bol = p.boleteria || w?.boleteria || "";
+    return { key: aBordo ? "bordo" : "bol:" + bol, label: aBordo ? "A bordo" : `Boletería ${bol}`.trim(), window: w ? w.name : p.window_id ? "Ventanilla" : "", caja: p.cash_session_id || "" };
+  }
+  if (p.provider) return { key: "web", label: "Web (pago online)", window: "", caja: "" };
+  return { key: "gestion", label: "Registrado en Gestión", window: "", caja: "" };
+}
+// Cobrado neto entre dos fechas por canal y ventanilla, con el detalle por forma de pago.
+export function cashByChannel(payRows, a, b, wins = new Map()) {
+  const m = new Map();
+  for (const p of payRows) {
+    if (!inRange(p.paid_at, a, b)) continue;
+    const c = channelOf(p, wins), k = c.key + "|" + c.window;
+    if (!m.has(k)) m.set(k, { key: c.key, label: c.label, window: c.window, total: 0, by: {}, moves: 0 });
+    const g = m.get(k), v = signed(p);
+    g.total = r2(g.total + v); g.by[p.method] = r2((g.by[p.method] || 0) + v); g.moves++;
+  }
+  return [...m.values()].sort((x, y) => y.total - x.total || x.label.localeCompare(y.label) || x.window.localeCompare(y.window));
+}

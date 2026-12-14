@@ -179,17 +179,20 @@ export function cupos(ctx) {
 /* =========================================================== REGISTRO DE VENTAS DE BOLETERÍA */
 const TZ = "America/Argentina/Jujuy";
 const stamp = (ts) => new Intl.DateTimeFormat("es-AR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(ts));
-const RV = { from: "", to: "", bol: "", who: "", state: "", q: "", limit: 200 };
+const RV = { from: "", to: "", bol: "", win: "", who: "", state: "", q: "", limit: 200 };
 
 export function ventas(ctx) {
   const today = todayJ(); if (!RV.from) { RV.from = today; RV.to = today; }
   let rows = [], staff = new Map(), loaded = false, err = "";
   const out = h("div", { class: "vstack" });
   const bols = (ctx.data().content.boleterias || []).map((b) => b.name);
+  // ventanillas (nombre y boletería) para separar las ventas de cada una; vienen de la base
+  const wins = ctx.data().wins || new Map(), winName = (t) => (t.window_id ? wins.get(t.window_id)?.name || "Ventanilla" : "");
   const f = {
     from: input({ label: "Desde", type: "date", value: RV.from, maxv: today }),
     to: input({ label: "Hasta", type: "date", value: RV.to, maxv: today }),
     bol: input({ label: "Boletería", options: [["", "Todas"], ...bols.map((b) => [b, b])], value: RV.bol }),
+    win: input({ label: "Ventanilla", options: [["", "Todas"], ...[...wins.values()].sort((a, b) => `${a.boleteria} ${a.name}`.localeCompare(`${b.boleteria} ${b.name}`)).map((w) => [w.id, w.name])], value: RV.win }),
     who: input({ label: "Vendedor", options: [["", "Todos"]], value: RV.who }),
     state: input({ label: "Estado", options: [["", "Todos"], ["vigente", "Vigentes"], ["anulado", "Anulados"]], value: RV.state }),
     q: input({ label: "Buscar", placeholder: "Código, nombre o DNI", value: RV.q, cls: "grow" }),
@@ -197,6 +200,7 @@ export function ventas(ctx) {
   const nameOf = (uid) => (uid ? staff.get(uid) || "Administración" : "—");
   const pass = (t) => {
     if (RV.bol && t.boleteria !== RV.bol) return false;
+    if (RV.win && t.window_id !== RV.win) return false;
     if (RV.who && t.issued_by !== RV.who) return false;
     if (RV.state === "vigente" && t.voided_at) return false;
     if (RV.state === "anulado" && !t.voided_at) return false;
@@ -211,7 +215,7 @@ export function ventas(ctx) {
     const list = rows.filter(pass), live = list.filter((t) => !t.voided_at);
     const sum = (m) => r2(live.filter((t) => t.method === m).reduce((a, t) => a + (+t.price || 0), 0));
     const by = new Map();
-    for (const t of live) { const k = nameOf(t.issued_by) + " · " + t.boleteria; const x = by.get(k) || { n: 0, total: 0 }; x.n++; x.total += +t.price || 0; by.set(k, x); }
+    for (const t of live) { const k = nameOf(t.issued_by) + " · " + t.boleteria + (t.window_id ? " · " + winName(t) : ""); const x = by.get(k) || { n: 0, total: 0 }; x.n++; x.total += +t.price || 0; by.set(k, x); }
     const anulados = list.length - live.length;
     put(out,
       h("div", { class: "kpis kpis--sm" },
@@ -219,16 +223,16 @@ export function ventas(ctx) {
         kpi({ label: "Efectivo", value: money(sum("efectivo")) }), kpi({ label: "Mercado Pago", value: money(sum("mercadopago")) }),
         kpi({ label: "Total vendido", value: money(sum("efectivo") + sum("mercadopago")) }),
         live.some((t) => t.price_manual) ? kpi({ label: "Con precio a mano", value: String(live.filter((t) => t.price_manual).length), sub: "sin tarifa publicada", tone: "warn" }) : null),
-      by.size ? h("div", { class: "tbl" }, h("table", { "aria-label": "Ventas por vendedor" }, h("thead", {}, h("tr", {}, h("th", {}, "Vendedor · boletería"), h("th", { class: "num" }, "Boletos"), h("th", { class: "num" }, "Importe"))),
+      by.size ? h("div", { class: "tbl" }, h("table", { "aria-label": "Ventas por vendedor" }, h("thead", {}, h("tr", {}, h("th", {}, "Vendedor · boletería · ventanilla"), h("th", { class: "num" }, "Boletos"), h("th", { class: "num" }, "Importe"))),
         h("tbody", {}, ...[...by.entries()].sort((a, b) => b[1].total - a[1].total).map(([k, v]) => h("tr", {}, h("td", {}, k), h("td", { class: "num" }, String(v.n)), h("td", { class: "num" }, money(v.total))))))) : null,
       table({ label: "Ventas de boletería", empty: "No hay ventas con esos filtros.", rows: list.slice(0, RV.limit), onRow: (t) => detail(t), cols: [
         { h: "Fecha y hora", c: (t) => h("span", {}, h("strong", { class: "mono" }, stamp(t.issued_at)), h("small", { class: "sub block" }, nameOf(t.issued_by))) },
-        { h: "Boletería", c: (t) => t.boleteria },
+        { h: "Boletería", c: (t) => h("span", {}, t.boleteria, t.window_id && h("small", { class: "sub block" }, winName(t))) },
         { h: "Boleto", c: (t) => h("span", {}, h("span", { class: "mono" }, t.code), h("small", { class: "sub block" }, `venta ${t.sale_code}`)) },
         { h: "Servicio", c: (t) => h("span", {}, `${jj(t.from_name)} → ${jj(t.to_name)}`, h("small", { class: "sub block" }, `${fmtDay(String(t.trip_date).slice(0, 10))} · sale ${t.trip_time}`)) },
         { h: "Asiento", num: true, c: (t) => t.seat },
         { h: "Pasajero", c: (t) => (t.passenger_name && t.passenger_name !== "Pasajero" ? h("span", {}, t.passenger_name, t.passenger_doc ? h("small", { class: "sub block" }, "DNI " + t.passenger_doc) : null) : "—") },
-        { h: "Importe", num: true, c: (t) => h("span", {}, h("strong", {}, money(t.price)), t.price_manual ? h("small", { class: "sub block" }, "precio a mano") : null) },
+        { h: "Importe", num: true, c: (t) => h("span", {}, h("strong", {}, money(t.price)), t.price_manual ? h("small", { class: "sub block" }, "precio a mano") : null, +t.discount ? h("small", { class: "sub block" }, `descuento ${money(t.discount)}`) : null) },
         { h: "Pago", c: (t) => (t.method === "efectivo" ? "Efectivo" : "Mercado Pago") },
         { h: "Estado", c: (t) => (t.voided_at ? chip("Anulado", "bad") : chip("Vigente", "ok")) }] }),
       list.length > RV.limit ? h("button", { type: "button", class: "btn btn--ghost more", onclick: () => { RV.limit += 200; fill(); } }, `Ver más (${list.length - RV.limit} restantes)`) : null);
@@ -272,20 +276,20 @@ export function ventas(ctx) {
 
   const csv = () => {
     const list = rows.filter(pass);
-    download(`ventas-boleteria-${RV.from}_${RV.to}.csv`, toCsv([["Fecha y hora", (t) => stamp(t.issued_at)], ["Boletería", (t) => t.boleteria], ["Vendedor", (t) => nameOf(t.issued_by)], ["Boleto", (t) => t.code], ["Venta", (t) => t.sale_code],
+    download(`ventas-boleteria-${RV.from}_${RV.to}.csv`, toCsv([["Fecha y hora", (t) => stamp(t.issued_at)], ["Boletería", (t) => t.boleteria], ["Ventanilla", (t) => winName(t)], ["Vendedor", (t) => nameOf(t.issued_by)], ["Boleto", (t) => t.code], ["Venta", (t) => t.sale_code],
       ["Desde", (t) => t.from_name], ["Hasta", (t) => t.to_name], ["Día de salida", (t) => String(t.trip_date).slice(0, 10)], ["Hora de salida", (t) => t.trip_time], ["Asiento", (t) => t.seat],
-      ["Pasajero", (t) => t.passenger_name], ["DNI", (t) => t.passenger_doc], ["Importe", (t) => t.price], ["Precio a mano", (t) => (t.price_manual ? "Sí" : "")], ["Pago", (t) => t.method], ["Estado", (t) => (t.voided_at ? "Anulado" : "Vigente")],
+      ["Pasajero", (t) => t.passenger_name], ["DNI", (t) => t.passenger_doc], ["Importe", (t) => t.price], ["Descuento", (t) => +t.discount || ""], ["Precio a mano", (t) => (t.price_manual ? "Sí" : "")], ["Pago", (t) => t.method], ["Estado", (t) => (t.voided_at ? "Anulado" : "Vigente")],
       ["Anulado por", (t) => (t.voided_at ? nameOf(t.voided_by) : "")], ["Fecha de anulación", (t) => (t.voided_at ? stamp(t.voided_at) : "")], ["Motivo", (t) => t.void_reason]], list));
   };
 
   const reload = () => { RV.from = f.from.get() || today; RV.to = f.to.get() || today; if (RV.to < RV.from) RV.to = RV.from; RV.limit = 200; load(); };
   f.from.input.addEventListener("change", reload); f.to.input.addEventListener("change", reload);
-  [["bol", f.bol], ["who", f.who], ["state", f.state]].forEach(([k, fl]) => fl.input.addEventListener("change", () => { RV[k] = fl.get(); RV.limit = 200; fill(); }));
+  [["bol", f.bol], ["win", f.win], ["who", f.who], ["state", f.state]].forEach(([k, fl]) => fl.input.addEventListener("change", () => { RV[k] = fl.get(); RV.limit = 200; fill(); }));
   let tm; f.q.input.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(() => { RV.q = f.q.get(); RV.limit = 200; fill(); }, 200); });
   ctx.viewUpdate = () => {}; load();
-  return h("div", { class: "page" }, pageHead("Ventas de boletería", "Todo lo que se vendió en los mostradores: quién, cuándo, en qué boletería, cuánto y cómo pagó.",
+  return h("div", { class: "page" }, pageHead("Ventas de boletería", "Todo lo que se vendió en los mostradores: quién, cuándo, en qué boletería y ventanilla, cuánto y cómo pagó.",
     h("button", { type: "button", class: "btn btn--ghost", onclick: csv }, icon("descargar", 18), "Exportar a Excel")),
-    h("div", { class: "tools no-print" }, f.from.el, f.to.el, f.bol.el, f.who.el, f.state.el, f.q.el), out);
+    h("div", { class: "tools no-print" }, f.from.el, f.to.el, f.bol.el, wins.size ? f.win.el : null, f.who.el, f.state.el, f.q.el), out);
 }
 
 /* =========================================================== AVISOS A PASAJEROS */

@@ -30,7 +30,7 @@ export const sinceDate = (today = todayJ()) => addDays(today, -730);
 export async function loadAll() {
   const since = sinceDate();
   await sb.rpc("release_expired_holds"); // libera lo que no se pagó a tiempo (si todavía no existe en la base, se ignora)
-  const [res, pay, exp, remote, closed, review, attempts] = await Promise.all([
+  const [res, pay, exp, remote, closed, review, attempts, wins] = await Promise.all([
     all(() => sb.from("reservations").select("*").gte("trip_date", since).order("trip_date").order("id")),
     all(() => sb.from("payments").select("*").gte("paid_at", since).order("paid_at").order("id")),
     all(() => sb.from("expenses").select("*").gte("spent_at", since).order("spent_at").order("id")),
@@ -40,8 +40,10 @@ export async function loadAll() {
     all(() => sb.from("payment_orders").select("*").eq("state", "revision").order("updated_at")).catch(() => []),
     // intentos de pago online (aprobados y rechazados); si todavía no se pegó ese archivo en la base, no hay nada
     all(() => sb.from("payment_attempts").select("*").order("at").order("id")).catch(() => []),
+    // nombres de las ventanillas de boletería (para mostrar dónde entró cada cobro); sin la actualización de boletería, no hay
+    sb.rpc("bol_window_names").then(({ data, error }) => (error ? [] : data || []), () => []),
   ]);
-  return { res: res.map((r) => ({ ...r, trip_date: String(r.trip_date).slice(0, 10) })), pay: pay.map(fixPay), exp: exp.map(fixExp), closed, review, attempts, content: withDefaults(remote?.data), since };
+  return { res: res.map((r) => ({ ...r, trip_date: String(r.trip_date).slice(0, 10) })), pay: pay.map(fixPay), exp: exp.map(fixExp), closed, review, attempts, wins: new Map((wins || []).map((w) => [w.id, w])), content: withDefaults(remote?.data), since };
 }
 const fixPay = (p) => ({ ...p, amount: +p.amount, paid_at: String(p.paid_at).slice(0, 10) });
 const fixExp = (e) => ({ ...e, amount: +e.amount, spent_at: String(e.spent_at).slice(0, 10) });

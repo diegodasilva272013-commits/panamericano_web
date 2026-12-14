@@ -13,6 +13,7 @@ queda escrito en el código: sale del contenido de la web (Panel) y de las tabla
 | `supabase/respaldar-2026-12-14-antes-de-boleteria.sql` | Respaldo dentro de la base (esquema `respaldo_20261214`). Va **antes** de todo. |
 | `supabase/actualizar-2026-12-14-boleteria-operacion.sql` | La actualización. Solo agrega; no borra datos. Se puede correr dos veces. |
 | `supabase/cotejo-2026-12-14-horarios-directos.sql` | Horarios y tarifas 2026 (planilla aprobada por la empresa el 14/12): solo directos, Perico, tarifas por tramo; todo lo demás retirado. Reemplaza a `horarios-directos.sql` (no volver a correr ese). |
+| `supabase/actualizar-2026-12-14b-facturacion-por-ventanilla.sql` | Nombres de ventanillas para Gestión y cobros de caja protegidos. |
 | `supabase/verificar-2026-12-14-boleteria.sql` | Verificación después del pase (solo lectura): 21 chequeos, todos tienen que dar `true`. |
 | `supabase/revertir-2026-12-14-boleteria-operacion.sql` | Volver atrás (usa el respaldo). |
 | `src/boleteria/*`, `public/sw-boleteria.js` | Pantalla de boletería. |
@@ -83,6 +84,17 @@ Las tres reglas que cambian la oferta arrancan **apagadas** y se prenden en Pane
 - **Catálogo de coches** (pisos, numeración, ventanilla/pasillo) y **diagramación** por salida (coche, chofer, guarda). Un coche
   sin validar queda «pendiente». Cambiar de coche con pasajes vendidos o bloqueados **no libera nada**: marca conflicto para revisar.
 
+### Facturación por ventanilla (actualizar-2026-12-14b-facturacion-por-ventanilla.sql)
+- Cada boletero ve solo su ventanilla: su historial, su caja del día y sus cajas. La administración (o quien tenga «Ver ventas de
+  boletería») ve todas. Lo decide la base, no la pantalla.
+- Cada venta deja su cobro en la facturación general con boletería, ventanilla y caja. En Gestión:
+  - **Cobros:** filtros «Dónde» (web, cada boletería, a bordo, registrado en Gestión) y «Ventanilla», columna «Dónde» y en el Excel.
+  - **Finanzas:** tabla «Cobrado por canal y ventanilla» del mes, con cada forma de pago; la suma da el total cobrado.
+  - **Ventas de boletería:** filtro y columna de ventanilla, descuento por boleto, y en el Excel.
+  - **Libro de caja:** cada cobro dice dónde entró.
+- Los cobros de una caja de boletería no se borran ni se cambian desde Cobros o la ficha de la reserva (cambiarían la caja del
+  turno). Se devuelve anulando el boleto, y la devolución queda en la caja de quien anula.
+
 ### 4. Contingencia (venta sin internet)
 - Cupos exclusivos por equipo, apartados de antemano (no se venden por otro lado). La venta sin internet se guarda en el equipo
   (IndexedDB, almacenamiento persistente) **antes** de imprimir, con número local. Solo efectivo, sin descuentos ni bloqueos.
@@ -92,7 +104,7 @@ Las tres reglas que cambian la oferta arrancan **apagadas** y se prenden en Pane
 
 ## Pruebas (comandos y resultados reales, 14/12)
 
-- `node --test gps-server/test/<archivo>` uno por uno: **155 pruebas en 17 archivos, 0 fallas** (detalle en `evidencia/2026-12-14-boleteria/todas-las-pruebas.txt`;
+- `node --test gps-server/test/<archivo>` uno por uno: **158 pruebas en 18 archivos, 0 fallas** (detalle en `evidencia/2026-12-14-boleteria/todas-las-pruebas.txt`;
   `server.e2e.test.mjs` no corre en este entorno porque abre puertos de red y se cuelga: no tiene que ver con estos cambios).
 - `operacion.test.mjs`: 16/16, sobre una réplica de producción del 13/12 + usuarios y permisos + auditoría + esta actualización.
 - Concurrencia en PostgreSQL 16 real, dos sesiones a la vez: venta y bloqueo del mismo asiento → una sola operación viva;
