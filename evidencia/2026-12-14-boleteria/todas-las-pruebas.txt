@@ -2,7 +2,7 @@ auditoria.test.mjs: # pass 9 # fail 0
 batch.test.mjs: # pass 3 # fail 0 
 boleteria-model.test.mjs: # pass 5 # fail 0 
 boleteria.test.mjs: # pass 11 # fail 0 
-cotejo.test.mjs: # pass 5 # fail 0 
+cotejo.test.mjs: # pass 7 # fail 0 
 db.test.mjs: # pass 15 # fail 0 
 directos.test.mjs: # pass 10 # fail 0 
 engine.test.mjs: # pass 21 # fail 0 

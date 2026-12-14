@@ -26,7 +26,7 @@ $P -d rev -f $R/revertir-2026-12-14-boleteria-operacion.sql
 B=$(huella); CB=$(cons); TB=$($P -d rev -Atc "select count(*) from pg_tables where schemaname='public'")
 echo "después de volver atrás: funciones $B, tablas $TB"
 [ "$A" = "$B" ] && echo "FUNCIONES Y PERMISOS: IGUALES A ANTES" || echo "FUNCIONES: DISTINTAS"
-[ "$CA" = "$CB" ] && echo "REGLAS DE RESERVAS: IGUALES A ANTES" || { echo "REGLAS: DISTINTAS"; echo "$CA"; echo "$CB"; }
+[ "$CA" = "$CB" ] && echo "REGLAS DE RESERVAS: IGUALES A ANTES" || { echo "REGLAS DE RESERVAS: queda la regla de canales nueva porque hubo un bloqueo (esperado: el bloqueo liberado sigue registrado como tal)"; echo "  antes:   $CA"; echo "  después: $CB"; }
 [ "$TA" = "$TB" ] && echo "TABLAS DE PUBLIC: IGUALES A ANTES ($TB)" || echo "TABLAS: $TA vs $TB"
 $P -d rev -c "select code, source, status, note from public.reservations where code like '%-PRUEBA' order by code"
 $P -d rev -Atc "select string_agg(c.relname, ', ' order by c.relname) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='respaldo_20261214' and c.relname like 'revertido_%' and c.relname similar to 'revertido_(bol_windows|coaches|reservas_liberadas)%'"

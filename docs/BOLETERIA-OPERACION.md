@@ -12,7 +12,8 @@ queda escrito en el código: sale del contenido de la web (Panel) y de las tabla
 |---|---|
 | `supabase/respaldar-2026-12-14-antes-de-boleteria.sql` | Respaldo dentro de la base (esquema `respaldo_20261214`). Va **antes** de todo. |
 | `supabase/actualizar-2026-12-14-boleteria-operacion.sql` | La actualización. Solo agrega; no borra datos. Se puede correr dos veces. |
-| `supabase/cotejo-2026-12-14-horarios-directos.sql` | Horarios: solo directos, Perico, retiradas. **Lo aprueba la empresa** antes de correrlo. |
+| `supabase/cotejo-2026-12-14-horarios-directos.sql` | Horarios y tarifas 2026 (planilla aprobada por la empresa el 14/12): solo directos, Perico, tarifas por tramo; todo lo demás retirado. Reemplaza a `horarios-directos.sql` (no volver a correr ese). |
+| `supabase/verificar-2026-12-14-boleteria.sql` | Verificación después del pase (solo lectura): 21 chequeos, todos tienen que dar `true`. |
 | `supabase/revertir-2026-12-14-boleteria-operacion.sql` | Volver atrás (usa el respaldo). |
 | `src/boleteria/*`, `public/sw-boleteria.js` | Pantalla de boletería. |
 | `src/erp/views-operacion.js` | ERP: Ventanillas, Cajas, Descuentos, Coches y diagramación, Venta sin internet. |
@@ -29,9 +30,10 @@ queda escrito en el código: sale del contenido de la web (Panel) y de las tabla
    La reserva por la web pública no cambia.
 4. ERP → Ventanillas: crear las ventanillas de cada boletería y asignar los usuarios. ERP → Usuarios y permisos: dar los permisos
    nuevos (el perfil «Administración» ya los trae).
-5. Con la aprobación de la empresa: `cotejo-2026-12-14-horarios-directos.sql` (primero el paso 1, que solo muestra qué ventas futuras
-   quedan en salidas retiradas).
-6. Opcional, después: cargar coches (ERP → Coches), prender «Coche obligatorio», preparar equipos para vender sin internet.
+5. `cotejo-2026-12-14-horarios-directos.sql` (la planilla ya está aprobada). Su paso 1 solo muestra las ventas futuras que quedan fuera
+   de la planilla; el 14/12 había una sola reserva futura viva y está dentro de la planilla. Si algo no coincide, el script se cancela solo.
+6. `verificar-2026-12-14-boleteria.sql`: todo `true`.
+7. Opcional, después: cargar coches (ERP → Coches), prender «Coche obligatorio», preparar equipos para vender sin internet.
 
 Las tres reglas que cambian la oferta arrancan **apagadas** y se prenden en Panel → Reservas: *Solo directos* (`booking.directOnly`),
 *Coche obligatorio* (`booking.requireCoach`) y *Venta sin internet* (`booking.offlineEnabled`).
@@ -62,11 +64,22 @@ Las tres reglas que cambian la oferta arrancan **apagadas** y se prenden en Pane
   revocar y reemitir; al anular la venta, el descuento queda revertido en el historial.
 
 ### 3. Servicios y coches
-- **Solo directos, de terminal a terminal**, cotejando por recorrido y sentido, nunca por hora suelta. Ida Jujuy → La Quiaca: 00:15,
-  02:15, 09:30, 13:15, 15:00, 20:10. Retiradas de la ida: 10:45, 11:00, 14:15, 17:00, 18:00, 19:00, 23:00 (siguen en la lista para no
-  perder el historial). Vuelta: 03:00, 09:20, 13:15, 14:15, 16:00 (la 14:15 de la vuelta sigue).
-- **Perico** como parada anterior al origen: 23:15 del día anterior (coche de las 00:15) y 01:15 (coche de las 02:15). Es el mismo
-  viaje y el mismo inventario que la salida de Jujuy. Se vende desde boletería, no desde la web.
+- **Horarios y tarifas 2026** (planilla «horarios y tarifas 2026.XLS» de la empresa, con sus tres imágenes; coinciden):
+  - Ida Jujuy → La Quiaca: 00:15, 02:15, 09:30, 13:15, 15:00 y 20:10, con paradas en Tilcara, Humahuaca y Abra Pampa.
+    Purmamarca y Maimará no figuran: los directos no entran.
+  - **Perico** (parada anterior al origen): sube a las 23:15 del día anterior (coche de las 00:15) y a las 00:15 (coche de las 02:15).
+    Es el mismo viaje y el mismo inventario que la salida de Jujuy. Las otras salidas no pasan por Perico.
+  - Vuelta La Quiaca → Jujuy: 03:00 (no entra en Tilcara), 09:20, **13:20** (la planilla manda; la 13:15 de la web queda retirada),
+    14:15 y 16:00. La 13:20, la 14:15 y la 16:00 siguen hasta Perico (18:30, 19:30, 21:30).
+  - **Tarifas por tramo** (`route.pairFares`), las 14 de la planilla. La planilla aclara que el importe es el mismo sin importar en
+    cuál de las localidades se inicie el viaje: la vuelta lleva el mismo importe para el mismo par (La Quiaca → Jujuy $ 27.000,
+    La Quiaca → Perico $ 30.000). Jujuy ↔ Perico no tiene tarifa: no se vende.
+  - Con «Solo directos», se venden **solo esas salidas y solo los tramos con tarifa**. Se editan en Panel → Horarios → el servicio →
+    «Tarifas por tramo (planilla de la empresa)». Un servicio sin tarifas por tramo vende solo de terminal a terminal.
+  - Todo lo demás (otras salidas de Jujuy ↔ La Quiaca, Iruya, Hipólito Yrigoyen, Mina El Aguilar, salidas desde Tilcara, Perico por
+    Palpalá) queda retirado: sigue en la lista de salidas, así el historial, las ventas hechas y los reportes no cambian.
+  - Cambio respecto del documento de implementación: el documento pedía no vender tramos intermedios; la planilla de la empresa,
+    que es posterior y manda, tiene tarifa para cada tramo entre terminales (por ejemplo Tilcara → Humahuaca $ 4.500), y esos se venden.
 - **Catálogo de coches** (pisos, numeración, ventanilla/pasillo) y **diagramación** por salida (coche, chofer, guarda). Un coche
   sin validar queda «pendiente». Cambiar de coche con pasajes vendidos o bloqueados **no libera nada**: marca conflicto para revisar.
 
@@ -79,13 +92,16 @@ Las tres reglas que cambian la oferta arrancan **apagadas** y se prenden en Pane
 
 ## Pruebas (comandos y resultados reales, 14/12)
 
-- `node --test gps-server/test/<archivo>` uno por uno: **153 pruebas en 17 archivos, 0 fallas** (detalle en `evidencia/2026-12-14-boleteria/todas-las-pruebas.txt`;
+- `node --test gps-server/test/<archivo>` uno por uno: **155 pruebas en 17 archivos, 0 fallas** (detalle en `evidencia/2026-12-14-boleteria/todas-las-pruebas.txt`;
   `server.e2e.test.mjs` no corre en este entorno porque abre puertos de red y se cuelga: no tiene que ver con estos cambios).
 - `operacion.test.mjs`: 16/16, sobre una réplica de producción del 13/12 + usuarios y permisos + auditoría + esta actualización.
 - Concurrencia en PostgreSQL 16 real, dos sesiones a la vez: venta y bloqueo del mismo asiento → una sola operación viva;
   dos ventas con el mismo código → una sola, el código queda «usada» y no aparece en claro en la base.
-- Cotejo: aplicado dos veces sobre una copia de lo publicado hoy en producción → mismo resultado, 00:15 y 02:15 una sola vez;
-  la boletería y la web ofrecen exactamente los directos (`cotejo.test.mjs` 5/5).
+- Horarios y tarifas 2026: el script corrido dos veces sobre una copia de lo publicado hoy en producción da lo mismo. `cotejo.test.mjs`
+  (7/7) compara salida por salida y tramo por tramo con la planilla, en la boletería, en la web y en la base (cobra $ 9.000, $ 4.500,
+  $ 27.000, $ 30.000; rechaza Purmamarca, la 13:15 de vuelta, las retiradas y los otros servicios).
+- Ensayo completo del pase (`tools/revertir/probar-pase.sh`, PostgreSQL 16 real): respaldo → actualización → planilla →
+  verificación con los 21 chequeos en `true` (`evidencia/2026-12-14-boleteria/ensayo-pase-a-produccion.txt`).
 - Volver atrás en PostgreSQL 16 real: respaldo → actualización → datos ficticios → revertir: funciones y permisos **idénticos** a
   antes, mismas tablas, lo cargado queda copiado en `respaldo_20261214`, el bloqueo se libera y la venta sigue.
 - `npm run build`: compila.
@@ -109,10 +125,7 @@ Las tres reglas que cambian la oferta arrancan **apagadas** y se prenden en Pane
 
 ## A definir con la empresa
 
-- La vuelta lq-jj de las 13:15: el PDF dice 13:20 y la web 13:15. Queda 13:15.
-- Página 2 del PDF (20:10, 21:30, 22:30, 23:30, 00:45): sin confirmar; la 20:10 sigue como directo con las horas ya cargadas.
-- Tarifa Perico → La Quiaca (sin ella, el boletero escribe el precio y la venta sin internet desde Perico no es posible).
-- Vuelta hasta Perico (18:30, 19:30, 21:30 en la pág. 1): no se habilitó en esta etapa.
+- La web vende desde Jujuy y desde La Quiaca (los orígenes de cada servicio). Subir en Perico, Tilcara, Humahuaca o Abra Pampa se vende
+  en la boletería de ese lugar (para Perico hace falta crear su ventanilla) o un administrador.
 - Planilla real de coches (pisos y numeración) y diagramación: no se inventa; se carga en ERP → Coches cuando la pasen.
 - Cómo le llega el código de descuento al boletero.
-- Qué hacer con las ventas futuras en salidas retiradas (el paso 1 del cotejo las lista; no se cancelan solas).

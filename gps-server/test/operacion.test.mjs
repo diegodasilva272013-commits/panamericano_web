@@ -18,8 +18,8 @@ const CONTENT = {
   routes: [
     { id: "jj-lq", from: SS, to: "La Quiaca", stops: ["Tilcara", "Humahuaca", "La Quiaca"], pre: ["Perico"],
       times: ["00:15", "02:15", "09:30", "10:45", "14:15", "20:10"], direct: ["00:15", "02:15", "09:30", "20:10"], retired: ["10:45", "14:15"],
-      passes: { "00:15": { Perico: "23:15", Tilcara: "01:45", Humahuaca: "02:15", "La Quiaca": "04:45" }, "02:15": { Perico: "01:15", Tilcara: "03:45", Humahuaca: "04:15", "La Quiaca": "06:50" } },
-      fares: { Tilcara: 5000, Humahuaca: 9000, "La Quiaca": 15000 }, preFares: { Perico: { "La Quiaca": 17000 } } },
+      passes: { "00:15": { Perico: "23:15", Tilcara: "01:45", Humahuaca: "02:15", "La Quiaca": "04:45" }, "02:15": { Perico: "00:15", Tilcara: "03:45", Humahuaca: "04:15", "La Quiaca": "06:50" } },
+      fares: { Tilcara: 5000, Humahuaca: 9000, "La Quiaca": 15000 }, pairFares: { Perico: { "La Quiaca": 17000 }, [SS]: { "La Quiaca": 15000 } } },
     { id: "lq-jj", from: "La Quiaca", to: SS, stops: ["Humahuaca", "Tilcara", SS], times: ["14:15", "17:00"], direct: ["14:15"], fares: { [SS]: 15000 } },
   ],
 };
@@ -103,13 +103,15 @@ test("el boletero no puede alterar el precio ni aplicar un descuento sin autoriz
 });
 
 // --------------------------------------------------------------------------------------------- horarios
-test("solo directos de terminal a terminal: las salidas retiradas no se venden, los tramos intermedios tampoco, y la vuelta de las 14:15 sigue", async () => {
+test("solo directos: las salidas retiradas no se venden, los tramos sin tarifa en la planilla tampoco (sin planilla, solo terminal a terminal), y la vuelta de las 14:15 sigue", async () => {
   await assert.rejects(sell(ANA, { p_time: "10:45", p_seats: ["5"] }), err(/fue retirada/));
   await assert.rejects(sell(ANA, { p_time: "14:15", p_seats: ["5"] }), err(/fue retirada/));
-  await assert.rejects(sell(ANA, { p_to: 1, p_seats: ["5"] }), err(/terminal a terminal/));
+  await assert.rejects(sell(ANA, { p_to: 1, p_seats: ["5"] }), err(/tramos de la planilla/));
   // la web tampoco
   await assert.rejects(rpc(db, "anon")("book_seats", fix({ p_route: "jj-lq", p_date: DAY, p_time: "10:45", p_from: 0, p_to: 3, p_seats: ["5"], p_people: [{ name: "Ana Web", doc: "12345678" }], p_phone: "3884000000", p_email: "" })), err(/fue retirada/));
-  await assert.rejects(rpc(db, "anon")("book_seats", fix({ p_route: "jj-lq", p_date: DAY, p_time: "09:30", p_from: 0, p_to: 1, p_seats: ["5"], p_people: [{ name: "Ana Web", doc: "12345678" }], p_phone: "3884000000", p_email: "" })), err(/terminal a terminal/));
+  await assert.rejects(rpc(db, "anon")("book_seats", fix({ p_route: "jj-lq", p_date: DAY, p_time: "09:30", p_from: 0, p_to: 1, p_seats: ["5"], p_people: [{ name: "Ana Web", doc: "12345678" }], p_phone: "3884000000", p_email: "" })), err(/tramos de la planilla/));
+  // la vuelta no tiene planilla de tarifas por tramo: ahí vale terminal a terminal
+  assert.match((await q(`select public.bol_offer_error(public.bol_route('lq-jj'), '14:15', 1, 3, 'boleteria') as e`))[0].e, /terminal a terminal/);
   // la salida de vuelta de La Quiaca de las 14:15 es otro recorrido: no se toca por coincidir con una hora retirada de la ida
   const off = (await q(`select public.bol_offer_error(public.bol_route('lq-jj'), '14:15', 0, 3, 'web') as e`))[0].e;
   assert.equal(off, null, "la vuelta 14:15 se ofrece");
@@ -119,13 +121,13 @@ test("solo directos de terminal a terminal: las salidas retiradas no se venden, 
   for (const t of ["00:15", "02:15", "09:30", "20:10"]) assert.equal((await q(`select public.bol_offer_error(public.bol_route('jj-lq'), $1, 0, 3, 'boleteria') as e`, [t]))[0].e, null, t);
 });
 
-test("Perico 23:15 del día anterior y San Salvador 00:15 son el mismo viaje: comparten inventario; Perico 01:15 va con las 02:15", async () => {
+test("Perico 23:15 del día anterior y San Salvador 00:15 son el mismo viaje: comparten inventario; Perico 00:15 va con las 02:15", async () => {
   const p = await sell(PERI, { p_time: "00:15", p_from: -1, p_to: 3, p_seats: ["10"], p_people: [{ name: "Pía Perico", doc: "40111222" }] });
   assert.equal(p.tickets[0].from, "Perico"); assert.equal(p.tickets[0].to, "La Quiaca"); assert.equal(+p.total, 17000);
   assert.equal(String(p.tickets[0].date).slice(0, 10), DAY, "el boleto guarda el viaje (fecha y hora del origen en Jujuy)");
   const board = (await q(`select public.bol_offset(public.bol_route('jj-lq'), '00:15', -1) as m`))[0].m;
   assert.equal(board, -60, "sube 60 minutos antes: 23:15 del día anterior");
-  assert.equal((await q(`select public.bol_offset(public.bol_route('jj-lq'), '02:15', -1) as m`))[0].m, -60, "01:15 del mismo día");
+  assert.equal((await q(`select public.bol_offset(public.bol_route('jj-lq'), '02:15', -1) as m`))[0].m, -120, "00:15 del mismo día (planilla 2026)");
   // desde Jujuy ese asiento ya no está en ese viaje (el tramo se cruza)
   await assert.rejects(sell(ANA, { p_time: "00:15", p_seats: ["10"] }), err(/SEAT_TAKEN:10/));
   // en el viaje de las 02:15 el mismo número de asiento es otro inventario

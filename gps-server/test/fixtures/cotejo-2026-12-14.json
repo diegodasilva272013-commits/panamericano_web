@@ -2,7 +2,7 @@
  "routes": [
   {
    "id": "jj-lq",
-   "to": "La Quiaca*",
+   "to": "La Quiaca",
    "pre": [
     "Perico"
    ],
@@ -22,7 +22,7 @@
     "19:00",
     "23:00"
    ],
-   "note": "x",
+   "note": "Servicio directo de terminal a terminal: Tilcara, Humahuaca, Abra Pampa y La Quiaca.",
    "stops": [
     "Purmamarca",
     "Maimará",
@@ -70,7 +70,7 @@
      "Purmamarca": "no"
     },
     "02:15": {
-     "Perico": "01:15",
+     "Perico": "00:15",
      "Tilcara": "03:45",
      "Maimará": "no",
      "Humahuaca": "04:15",
@@ -78,7 +78,23 @@
      "Abra Pampa": "06:00",
      "Purmamarca": "no"
     },
+    "04:45": {
+     "Purmamarca": "no"
+    },
+    "06:15": {
+     "Purmamarca": "no"
+    },
+    "07:45": {
+     "Purmamarca": "no"
+    },
+    "08:30": {
+     "Purmamarca": "no"
+    },
+    "09:00": {
+     "Purmamarca": "no"
+    },
     "09:30": {
+     "Perico": "no",
      "Tilcara": "10:55",
      "Maimará": "no",
      "Humahuaca": "11:30",
@@ -86,7 +102,14 @@
      "Abra Pampa": "12:50",
      "Purmamarca": "no"
     },
+    "10:45": {
+     "Purmamarca": "no"
+    },
+    "11:00": {
+     "Purmamarca": "no"
+    },
     "13:15": {
+     "Perico": "no",
      "Tilcara": "14:35",
      "Maimará": "no",
      "Humahuaca": "15:15",
@@ -94,7 +117,11 @@
      "Abra Pampa": "16:30",
      "Purmamarca": "no"
     },
+    "14:15": {
+     "Purmamarca": "no"
+    },
     "15:00": {
+     "Perico": "no",
      "Tilcara": "16:30",
      "Maimará": "no",
      "Humahuaca": "17:15",
@@ -102,16 +129,34 @@
      "Abra Pampa": "18:30",
      "Purmamarca": "no"
     },
+    "17:00": {
+     "Purmamarca": "no"
+    },
+    "18:00": {
+     "Purmamarca": "no"
+    },
+    "19:00": {
+     "Purmamarca": "no"
+    },
     "20:10": {
+     "Perico": "no",
      "Tilcara": "21:30",
      "Maimará": "no",
      "Humahuaca": "22:30",
      "La Quiaca": "00:45",
      "Abra Pampa": "23:30",
      "Purmamarca": "no"
+    },
+    "23:00": {
+     "Purmamarca": "no"
     }
    },
    "retired": [
+    "04:45",
+    "06:15",
+    "07:45",
+    "08:30",
+    "09:00",
     "10:45",
     "11:00",
     "14:15",
@@ -120,12 +165,40 @@
     "19:00",
     "23:00"
    ],
-   "service": "Ruta 9"
+   "service": "Ruta 9",
+   "pairFares": {
+    "Perico": {
+     "Tilcara": 14000,
+     "Humahuaca": 19000,
+     "La Quiaca": 30000,
+     "Abra Pampa": 27000
+    },
+    "Tilcara": {
+     "Humahuaca": 4500,
+     "La Quiaca": 21000,
+     "Abra Pampa": 14500
+    },
+    "Humahuaca": {
+     "La Quiaca": 17000,
+     "Abra Pampa": 10000
+    },
+    "Abra Pampa": {
+     "La Quiaca": 6000
+    },
+    "San Salvador de Jujuy": {
+     "Tilcara": 9000,
+     "Humahuaca": 12000,
+     "La Quiaca": 27000,
+     "Abra Pampa": 21000
+    }
+   }
   },
   {
    "id": "jj-iru",
    "to": "Iruya",
+   "via": "vía Humahuaca",
    "from": "San Salvador de Jujuy",
+   "note": "Servicio a Iruya vía Humahuaca.",
    "stops": [
     "Humahuaca",
     "Iruya"
@@ -133,11 +206,72 @@
    "times": [
     "06:15",
     "09:00"
-   ]
+   ],
+   "direct": [],
+   "retired": [
+    "06:15",
+    "09:00"
+   ],
+   "service": "Iruya"
+  },
+  {
+   "id": "jj-hy",
+   "to": "Hipólito Yrigoyen",
+   "via": "vía Purmamarca",
+   "from": "San Salvador de Jujuy",
+   "note": "Vía Purmamarca hasta Hipólito Yrigoyen (Iturbe).",
+   "stops": [
+    "Purmamarca",
+    "Hipólito Yrigoyen"
+   ],
+   "times": [
+    "06:15",
+    "09:00",
+    "10:45",
+    "17:00"
+   ],
+   "direct": [],
+   "passes": {
+    "09:00": {
+     "Purmamarca": "no"
+    }
+   },
+   "retired": [
+    "06:15",
+    "09:00",
+    "10:45",
+    "17:00"
+   ],
+   "service": "Purmamarca"
+  },
+  {
+   "id": "jj-ag",
+   "to": "Mina El Aguilar",
+   "via": "",
+   "days": {
+    "14:15": "mar · jue · vie",
+    "18:00": "domingos"
+   },
+   "from": "San Salvador de Jujuy",
+   "note": "Salidas limitadas a ciertos días.",
+   "stops": [
+    "Mina El Aguilar"
+   ],
+   "times": [
+    "14:15",
+    "18:00"
+   ],
+   "direct": [],
+   "retired": [
+    "14:15",
+    "18:00"
+   ],
+   "service": "Mina El Aguilar"
   },
   {
    "id": "lq-jj",
    "to": "Jujuy",
+   "via": "Abra Pampa · Humahuaca · Tilcara",
    "from": "La Quiaca",
    "hide": [
     "07:15",
@@ -147,13 +281,15 @@
     "21:00",
     "23:00"
    ],
+   "note": "Servicio directo de terminal a terminal hacia Jujuy; algunas salidas siguen hasta Perico.",
    "stops": [
     "Abra Pampa",
     "Humahuaca",
     "Tilcara",
     "Maimará",
     "Purmamarca",
-    "San Salvador de Jujuy"
+    "San Salvador de Jujuy",
+    "Perico"
    ],
    "times": [
     "03:00",
@@ -161,6 +297,7 @@
     "09:20",
     "10:40",
     "13:15",
+    "13:20",
     "14:15",
     "16:00",
     "18:00",
@@ -171,23 +308,282 @@
    "direct": [
     "03:00",
     "09:20",
-    "13:15",
+    "13:20",
     "14:15",
     "16:00"
    ],
    "passes": {
+    "03:00": {
+     "Perico": "no",
+     "Tilcara": "no",
+     "Maimará": "no",
+     "Humahuaca": "05:00",
+     "Abra Pampa": "03:45",
+     "Purmamarca": "no",
+     "San Salvador de Jujuy": "07:00"
+    },
+    "09:20": {
+     "Perico": "no",
+     "Tilcara": "11:45",
+     "Maimará": "no",
+     "Humahuaca": "11:00",
+     "Abra Pampa": "10:00",
+     "Purmamarca": "no",
+     "San Salvador de Jujuy": "13:15"
+    },
+    "13:20": {
+     "Perico": "18:30",
+     "Tilcara": "16:15",
+     "Maimará": "no",
+     "Humahuaca": "15:20",
+     "Abra Pampa": "14:00",
+     "Purmamarca": "no",
+     "San Salvador de Jujuy": "17:50"
+    },
     "14:15": {
      "Perico": "19:30",
+     "Tilcara": "17:00",
+     "Maimará": "no",
+     "Humahuaca": "16:20",
+     "Abra Pampa": "15:00",
+     "Purmamarca": "no",
      "San Salvador de Jujuy": "18:40"
     },
     "16:00": {
      "Perico": "21:30",
+     "Tilcara": "19:00",
+     "Maimará": "no",
+     "Humahuaca": "18:30",
+     "Abra Pampa": "17:00",
+     "Purmamarca": "no",
      "San Salvador de Jujuy": "20:50"
     }
+   },
+   "retired": [
+    "07:15",
+    "10:40",
+    "13:15",
+    "18:00",
+    "19:30",
+    "21:00",
+    "23:00"
+   ],
+   "service": "Ruta 9",
+   "pairFares": {
+    "Tilcara": {
+     "Perico": 14000,
+     "San Salvador de Jujuy": 9000
+    },
+    "Humahuaca": {
+     "Perico": 19000,
+     "Tilcara": 4500,
+     "San Salvador de Jujuy": 12000
+    },
+    "La Quiaca": {
+     "Perico": 30000,
+     "Tilcara": 21000,
+     "Humahuaca": 17000,
+     "Abra Pampa": 6000,
+     "San Salvador de Jujuy": 27000
+    },
+    "Abra Pampa": {
+     "Perico": 27000,
+     "Tilcara": 14500,
+     "Humahuaca": 10000,
+     "San Salvador de Jujuy": 21000
+    }
    }
+  },
+  {
+   "id": "ti-jj",
+   "to": "Jujuy",
+   "via": "Maimará · Purmamarca",
+   "from": "Tilcara",
+   "note": "Hacia Jujuy por Ruta 9.",
+   "stops": [
+    "Maimará",
+    "Purmamarca",
+    "San Salvador de Jujuy"
+   ],
+   "times": [
+    "07:40",
+    "07:45",
+    "08:30",
+    "10:40",
+    "11:45",
+    "12:30",
+    "13:50",
+    "16:15",
+    "17:00",
+    "18:00",
+    "19:00",
+    "21:10",
+    "22:30",
+    "23:50"
+   ],
+   "direct": [],
+   "retired": [
+    "07:40",
+    "07:45",
+    "08:30",
+    "10:40",
+    "11:45",
+    "12:30",
+    "13:50",
+    "16:15",
+    "17:00",
+    "18:00",
+    "19:00",
+    "21:10",
+    "22:30",
+    "23:50"
+   ],
+   "service": "Ruta 9"
+  },
+  {
+   "id": "ti-lq",
+   "to": "La Quiaca",
+   "via": "Humahuaca · Abra Pampa",
+   "from": "Tilcara",
+   "note": "Hacia la Puna por Ruta 9.",
+   "stops": [
+    "Humahuaca",
+    "Abra Pampa",
+    "La Quiaca"
+   ],
+   "times": [
+    "00:50",
+    "01:50",
+    "03:30",
+    "06:15",
+    "07:40",
+    "09:20",
+    "10:20",
+    "10:55",
+    "12:35",
+    "12:50",
+    "14:35",
+    "16:30",
+    "19:00",
+    "19:40",
+    "20:50",
+    "21:30"
+   ],
+   "direct": [],
+   "retired": [
+    "00:50",
+    "01:50",
+    "03:30",
+    "06:15",
+    "07:40",
+    "09:20",
+    "10:20",
+    "10:55",
+    "12:35",
+    "12:50",
+    "14:35",
+    "16:30",
+    "19:00",
+    "19:40",
+    "20:50",
+    "21:30"
+   ],
+   "service": "Ruta 9"
+  },
+  {
+   "id": "ti-pe",
+   "to": "Perico",
+   "via": "vía Palpalá",
+   "from": "Tilcara",
+   "note": "Hacia Palpalá y Perico.",
+   "stops": [
+    "Palpalá",
+    "Perico"
+   ],
+   "times": [
+    "16:15",
+    "19:00",
+    "23:50"
+   ],
+   "direct": [],
+   "retired": [
+    "16:15",
+    "19:00",
+    "23:50"
+   ],
+   "service": "Perico"
+  },
+  {
+   "id": "ti-iru",
+   "to": "Iruya",
+   "via": "vía Humahuaca",
+   "from": "Tilcara",
+   "note": "Servicio a Iruya.",
+   "stops": [
+    "Iruya"
+   ],
+   "times": [
+    "08:00",
+    "10:30"
+   ],
+   "direct": [],
+   "retired": [
+    "08:00",
+    "10:30"
+   ],
+   "service": "Iruya"
+  },
+  {
+   "id": "ti-hy",
+   "to": "Hipólito Yrigoyen",
+   "via": "",
+   "from": "Tilcara",
+   "note": "Hacia Hipólito Yrigoyen (Iturbe).",
+   "stops": [
+    "Hipólito Yrigoyen"
+   ],
+   "times": [
+    "08:00",
+    "10:30",
+    "12:30",
+    "19:00"
+   ],
+   "direct": [],
+   "retired": [
+    "08:00",
+    "10:30",
+    "12:30",
+    "19:00"
+   ],
+   "service": "Iturbe"
+  },
+  {
+   "id": "ti-ag",
+   "to": "Mina El Aguilar",
+   "via": "",
+   "days": {
+    "15:45": "mar · jue",
+    "19:40": "domingos"
+   },
+   "from": "Tilcara",
+   "note": "Salidas limitadas a ciertos días.",
+   "stops": [
+    "Mina El Aguilar"
+   ],
+   "times": [
+    "15:45",
+    "19:40"
+   ],
+   "direct": [],
+   "retired": [
+    "15:45",
+    "19:40"
+   ],
+   "service": "Mina El Aguilar"
   }
  ],
  "booking": {
+  "legal": "La reserva queda registrada y la boletería la confirma por WhatsApp o teléfono. No se cobra nada por la web: el pago se hace al confirmar.",
   "enabled": true,
   "maxSeats": 6,
   "daysAhead": 60,

@@ -62,13 +62,16 @@ export function passAt(route, originIso, originTime, i) {
 }
 
 // ¿Se ofrece ese tramo de esa salida? Mismas reglas que la base (bol_offer_error): salidas retiradas nunca; con
-// booking.directOnly, solo salidas marcadas como directas y solo de terminal a terminal. Devuelve null o el motivo.
+// booking.directOnly, solo salidas marcadas como directas y solo los tramos con tarifa en la planilla (o, sin planilla,
+// de terminal a terminal). Devuelve null o el motivo.
 export function offerError(route, time, a, b, cfg = {}) {
   if ((route.retired || []).includes(time)) return `La salida de las ${time} fue retirada de la oferta.`;
   if (a < 0 && passMin(route, time, a) === "no") return `El coche de las ${time} no sale de ${placeOf(route, a)}.`;
   if (cfg.directOnly) {
     if (!(route.direct || []).includes(time)) return `Por ahora solo se venden servicios directos y el de las ${time} no lo es.`;
-    if (a > 0 || b !== lastIdx(route)) return "Por ahora solo se venden pasajes de terminal a terminal, sin tramos intermedios.";
+    // con la planilla de tarifas cargada, se venden los tramos que tienen tarifa; sin ella, solo de terminal a terminal
+    if (hasPairFares(route)) { if (pairFare(route, a, b) == null) return `Por ahora solo se venden los tramos de la planilla de servicios directos y ${placeOf(route, a)} → ${placeOf(route, b)} no está.`; }
+    else if (a > 0 || b !== lastIdx(route)) return "Por ahora solo se venden pasajes de terminal a terminal, sin tramos intermedios.";
   }
   return null;
 }
@@ -146,9 +149,18 @@ export function bestSeats(bus, taken, a, b, n) {
   return out.length === n ? out : [];
 }
 
-// Precio de un tramo con las tarifas del panel (precio acumulado desde el origen); null si falta.
+// Tarifa publicada de un tramo (subida → bajada) en route.pairFares; null si no está.
+export function pairFare(route, a, b) {
+  const v = Number(route?.pairFares?.[placeOf(route, a)]?.[placeOf(route, b)]);
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+const hasPairFares = (route) => !!route?.pairFares && typeof route.pairFares === "object" && Object.keys(route.pairFares).length > 0;
+
+// Precio de un tramo con las tarifas del panel: la del tramo (pairFares) y, si no está, el precio acumulado desde el origen.
+// Mismas reglas que la base (bol_fare). null si falta.
 export function fareOf(route, a, b) {
-  if (a < 0) { const v = Number(route.preFares?.[placeOf(route, a)]?.[placeOf(route, b)]); return Number.isFinite(v) && v > 0 ? v : null; }
+  const p = pairFare(route, a, b);
+  if (p != null || a < 0) return p;
   const st = stopsOf(route), f = route.fares || {};
   const pa = a === 0 ? 0 : Number(f[st[a]]), pb = Number(f[st[b]]);
   return Number.isFinite(pa) && Number.isFinite(pb) && pb > pa ? pb - pa : null;

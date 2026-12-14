@@ -101,15 +101,29 @@ export function routeBookingFields(r, draft, dirty) {
         return h("label", { class: "fares__row" }, h("span", {}, p), h("span", { class: "fares__in" }, "$", inp));
       }));
   };
-  // tarifa desde una parada anterior al origen (Perico) hasta la terminal de destino: route.preFares[parada][destino]
-  const drawPre = () => (r.pre || []).map((p) => {
-    const last = (r.stops || []).at(-1); if (!last) return null;
-    const inp = h("input", { type: "number", min: 0, step: 50, inputmode: "numeric", value: r.preFares?.[p]?.[last] ?? "", placeholder: "—", "aria-label": `Precio desde ${p} hasta ${last}` });
-    inp.addEventListener("input", () => { const n = inp.value === "" ? null : Math.max(0, Math.round(+inp.value)); r.preFares = r.preFares || {}; r.preFares[p] = r.preFares[p] || {}; if (!n) delete r.preFares[p][last]; else r.preFares[p][last] = n; if (!Object.keys(r.preFares[p]).length) delete r.preFares[p]; if (!Object.keys(r.preFares).length) delete r.preFares; dirty(); });
-    return h("label", { class: "fares__row" }, h("span", {}, `${p} → ${last}`), h("span", { class: "fares__in" }, "$", inp));
-  });
+  // tarifa de cada tramo tal como la publica la empresa (subida → bajada): route.pairFares[subida][bajada].
+  // Manda sobre el precio acumulado y, con "Solo directos" prendido, define qué tramos se venden.
+  const pairBox = h("div", { class: "fares" });
+  const drawPairs = () => {
+    const places = [...(r.pre || []), r.from, ...(r.stops || [])].filter(Boolean);
+    const set = (from, to, n) => {
+      r.pairFares = r.pairFares || {}; r.pairFares[from] = r.pairFares[from] || {};
+      if (!n) delete r.pairFares[from][to]; else r.pairFares[from][to] = n;
+      if (!Object.keys(r.pairFares[from]).length) delete r.pairFares[from];
+      if (!Object.keys(r.pairFares).length) delete r.pairFares;
+      dirty();
+    };
+    pairBox.replaceChildren(h("p", { class: "hint" }, "Tarifa de cada tramo (dónde sube → dónde baja), como la publica la empresa. Si hay alguna cargada, con «Solo directos» se venden solo los tramos que tienen precio acá."),
+      ...places.slice(0, -1).flatMap((from, i) => places.slice(i + 1).filter((to) => to !== from).map((to) => {
+        const inp = h("input", { type: "number", min: 0, step: 50, inputmode: "numeric", value: r.pairFares?.[from]?.[to] ?? "", placeholder: "—", "aria-label": `Precio de ${from} a ${to}` });
+        inp.addEventListener("input", () => { const n = inp.value === "" ? null : Math.max(0, Math.round(+inp.value)); set(from, to, Number.isNaN(n) ? null : n); });
+        return h("label", { class: "fares__row" }, h("span", {}, `${from} → ${to}`), h("span", { class: "fares__in" }, "$", inp));
+      })));
+  };
   const det = h("details", { class: "adv" }, h("summary", {}, "Tarifas por parada"), fares);
-  det.addEventListener("toggle", () => { if (det.open) { draw(); fares.append(...drawPre().filter(Boolean)); } });
+  det.addEventListener("toggle", () => { if (det.open) draw(); });
+  const detPairs = h("details", { class: "adv" }, h("summary", {}, "Tarifas por tramo (planilla de la empresa)"), pairBox);
+  detPairs.addEventListener("toggle", () => { if (detPairs.open) drawPairs(); });
   // horario de paso POR SALIDA: cada coche tiene sus propias horas en cada parada (así lo pasa la empresa).
   // Vacío = todavía no cargado · "no" = ese coche no entra en la parada.
   const pass = h("div", { class: "pass" });
@@ -160,7 +174,7 @@ export function routeBookingFields(r, draft, dirty) {
     h("div", { class: "grid2" },
       h("div", { class: "field" }, h("div", { class: "field__lab" }, h("label", {}, "Coche de este servicio")), sel),
       h("div", { class: "field" }, h("div", { class: "field__lab" }, h("label", {}, "Reservas")), check({ label: "Se puede reservar por la web", value: r.bookable !== false, onChange: (v) => { if (v) delete r.bookable; else r.bookable = false; dirty(); } }))),
-    det, detMins);
+    det, detPairs, detMins);
 }
 
 /* ============ pantalla de Reservas (datos vivos) ============ */

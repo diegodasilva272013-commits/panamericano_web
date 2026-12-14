@@ -72,7 +72,10 @@ export const serves = (r, time, stop) => {
 // (booking.directOnly) solo se muestran las salidas marcadas como directas (route.direct).
 export const shown = (r, time) => !(r.hide || []).includes(time) && !(r.retired || []).includes(time) && (!BOOKING?.directOnly || (r.direct || []).includes(time));
 // Con "solo directos" se vende de terminal a terminal: el único destino de un servicio es su última parada.
-export const sellsTo = (r, stop) => !BOOKING?.directOnly || stop === (r.stops || []).at(-1);
+const pairs = (r) => (r.pairFares && typeof r.pairFares === "object" && Object.keys(r.pairFares).length ? r.pairFares : null);
+const pairPrice = (r, from, to) => { const v = Number(pairs(r)?.[from]?.[to]); return Number.isFinite(v) && v > 0 ? v : null; };
+// con "solo directos": los tramos con tarifa en la planilla de la empresa (route.pairFares) o, sin planilla, hasta la terminal
+export const sellsTo = (r, stop) => !BOOKING?.directOnly || (pairs(r) ? pairPrice(r, r.from, stop) != null : stop === (r.stops || []).at(-1));
 // Algunos coches vienen de Perico (antes de San Salvador de Jujuy) o siguen hasta Perico (después): lo informa la empresa en el horario de paso.
 export function periEnds(r, time) {
   const v = r.passes?.[time]?.Perico;
@@ -115,6 +118,7 @@ export function runsOn(txt, iso) {
 // precio entre dos paradas: la tarifa de cada parada es lo que cuesta desde el origen del servicio
 export function fareBetween(r, from, to) {
   const f = r.fares || {}, st = stopsOf(r);
+  const p = pairPrice(r, st[from], st[to]); if (p != null) return p; // tarifa del tramo publicada (planilla)
   const a = from === 0 ? 0 : f[st[from]], b = f[st[to]];
   return typeof a === "number" && typeof b === "number" && b > a ? b - a : null;
 }

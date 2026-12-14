@@ -62,8 +62,13 @@ create index if not exists reservations_caja_idx on public.reservations (cash_se
 --   route.passes     = {"00:15": {"Perico": "23:15", ...}}   hora de paso de cada salida (antes del origen = día anterior si hace falta)
 --   route.direct     = ["00:15", "02:15", ...]    salidas que son servicio directo (terminal a terminal)
 --   route.retired    = ["10:45", ...]              salidas retiradas de la oferta (siguen en route.times para el historial)
---   route.preFares   = {"Perico": {"La Quiaca": 15000}}  tarifa desde una parada anterior al origen hasta cada parada
---   booking.directOnly = true                     solo se venden directos, de terminal de origen a terminal de destino
+--   route.pairFares  = {"Perico": {"La Quiaca": 30000}, "Tilcara": {"Humahuaca": 4500}, ...}
+--                      tarifa de cada tramo (subida → bajada), tal como la publica la empresa. Manda sobre route.fares
+--                      (precio acumulado desde el origen, el formato de siempre) y es la única tarifa posible desde
+--                      una parada anterior al origen.
+--   booking.directOnly = true                     solo se venden salidas directas y solo los tramos que tienen tarifa
+--                      en route.pairFares (la planilla de la empresa); un servicio sin pairFares, solo de terminal
+--                      de origen a terminal de destino
 create or replace function public.bol_route(p_route text) returns jsonb language sql stable security definer set search_path = public as
 $$ select r from site_content c, jsonb_array_elements(coalesce(c.data -> 'routes', '[]'::jsonb)) r where c.id = 'main' and r ->> 'id' = p_route limit 1; $$;
 
@@ -116,7 +121,15 @@ begin
   end if;
   if v_direct then
     if not (coalesce(p_route -> 'direct', '[]'::jsonb) ? p_time) then return 'NO_DISPONIBLE:Por ahora solo se venden servicios directos y el de las ' || p_time || ' no lo es.'; end if;
-    if p_from > 0 or p_to <> v_last then return 'NO_DISPONIBLE:Por ahora solo se venden pasajes de terminal a terminal, sin tramos intermedios.'; end if;
+    if jsonb_typeof(p_route -> 'pairFares') = 'object' and p_route -> 'pairFares' <> '{}'::jsonb then
+      -- la planilla de la empresa dice qué tramos se venden: los que tienen tarifa
+      if coalesce((p_route -> 'pairFares' -> public.bol_place(p_route, p_from) ->> public.bol_place(p_route, p_to))::numeric, 0) <= 0 then
+        return 'NO_DISPONIBLE:Por ahora solo se venden los tramos de la planilla de servicios directos y ' || public.bol_place(p_route, p_from)
+               || ' → ' || public.bol_place(p_route, p_to) || ' no está.';
+      end if;
+    elsif p_from > 0 or p_to <> v_last then
+      return 'NO_DISPONIBLE:Por ahora solo se venden pasajes de terminal a terminal, sin tramos intermedios.';
+    end if;
   end if;
   return null;
 end;
@@ -1004,10 +1017,11 @@ create or replace function public.bol_fare(p_route jsonb, p_from int, p_to int) 
 $$
 declare v_fares jsonb := coalesce(p_route -> 'fares', '{}'::jsonb); v_pa numeric; v_pb numeric;
 begin
-  if p_from < 0 then
-    v_pb := (p_route -> 'preFares' -> public.bol_place(p_route, p_from) ->> public.bol_place(p_route, p_to))::numeric;
-    return case when v_pb > 0 then v_pb end;
-  end if;
+  -- 1) tarifa del tramo publicada tal cual (planilla de la empresa)
+  v_pb := (p_route -> 'pairFares' -> public.bol_place(p_route, p_from) ->> public.bol_place(p_route, p_to))::numeric;
+  if v_pb > 0 then return v_pb; end if;
+  if p_from < 0 then return null; end if;
+  -- 2) precio acumulado desde el origen (formato anterior)
   v_pa := case when p_from = 0 then 0 else (v_fares ->> public.bol_place(p_route, p_from))::numeric end;
   v_pb := (v_fares ->> public.bol_place(p_route, p_to))::numeric;
   return case when v_pb is not null and v_pa is not null and v_pb > v_pa then v_pb - v_pa end;

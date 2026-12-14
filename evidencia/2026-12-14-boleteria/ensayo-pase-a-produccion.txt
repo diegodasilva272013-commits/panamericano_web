@@ -1,0 +1,51 @@
+== 1) respaldo
+ funciones | reglas_check | reglas_acceso | reservas | boletos | cobros 
+-----------+--------------+---------------+----------+---------+--------
+        82 |            7 |            53 |        0 |       0 |      0
+(1 row)
+
+== 2) actualización
+ok
+== 3) horarios y tarifas 2026
+
+ servicio |                        directos                        | retiradas |                                              paradas                                               | antes_del_origen | tramos_con_tarifa 
+----------+--------------------------------------------------------+-----------+----------------------------------------------------------------------------------------------------+------------------+-------------------
+ jj-lq    | ["00:15", "02:15", "09:30", "13:15", "15:00", "20:10"] |        12 | ["Purmamarca", "Maimará", "Tilcara", "Humahuaca", "Abra Pampa", "La Quiaca"]                       | ["Perico"]       |                14
+ jj-iru   | []                                                     |         2 | ["Humahuaca", "Iruya"]                                                                             |                  |                 0
+ jj-hy    | []                                                     |         4 | ["Purmamarca", "Hipólito Yrigoyen"]                                                                |                  |                 0
+ jj-ag    | []                                                     |         2 | ["Mina El Aguilar"]                                                                                |                  |                 0
+ lq-jj    | ["03:00", "09:20", "13:20", "14:15", "16:00"]          |         7 | ["Abra Pampa", "Humahuaca", "Tilcara", "Maimará", "Purmamarca", "San Salvador de Jujuy", "Perico"] |                  |                14
+ ti-jj    | []                                                     |        14 | ["Maimará", "Purmamarca", "San Salvador de Jujuy"]                                                 |                  |                 0
+ ti-lq    | []                                                     |        16 | ["Humahuaca", "Abra Pampa", "La Quiaca"]                                                           |                  |                 0
+ ti-pe    | []                                                     |         3 | ["Palpalá", "Perico"]                                                                              |                  |                 0
+ ti-iru   | []                                                     |         2 | ["Iruya"]                                                                                          |                  |                 0
+ ti-hy    | []                                                     |         4 | ["Hipólito Yrigoyen"]                                                                              |                  |                 0
+ ti-ag    | []                                                     |         2 | ["Mina El Aguilar"]                                                                                |                  |                 0
+(11 rows)
+
+== 4) verificación
+                              chequeo                              | ok 
+-------------------------------------------------------------------+----
+ respaldo tomado antes (respaldo_20261214)                         | t
+ respaldo: las reservas copiadas son las de antes                  | t
+ tablas nuevas creadas                                             | t
+ venta nueva con descuento (bol_sell)                              | t
+ la venta vieja ya no existe                                       | t
+ la web sigue reservando (book_seats para anon)                    | t
+ las tablas nuevas no se leen desde el navegador                   | t
+ el código de descuento no se guarda en claro                      | t
+ permisos nuevos en el catálogo                                    | t
+ auditoría en las tablas nuevas                                    | t
+ venta sin internet apagada                                        | t
+ solo directos prendido                                            | t
+ ida: 6 directos de la planilla                                    | t
+ vuelta: 5 directos de la planilla                                 | t
+ Perico 23:15 (00:15) y 00:15 (02:15)                              | t
+ tarifas: Jujuy → La Quiaca $ 27.000 y Perico → La Quiaca $ 30.000 | t
+ tarifa de vuelta La Quiaca → Perico $ 30.000                      | t
+ regla: Jujuy → Purmamarca no se vende                             | t
+ regla: la vuelta 13:15 está retirada                              | t
+ regla: ningún otro servicio a la venta                            | t
+ ventas y cobros anteriores intactos                               | t
+(21 rows)
+

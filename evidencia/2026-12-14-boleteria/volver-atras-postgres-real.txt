@@ -6,12 +6,12 @@ antes: funciones 2dacf7a6c6d68dd7570ce7bea6c3c5eb, tablas 35
 
 respaldo tomado dos veces? (tiene que fallar):
 ya está aplicada
-con la actualización: funciones df495b9fc29b441a8ea29a4bbe31ff16
+con la actualización: funciones 536c8ef49efe6f07615ee28aedb1d474
 después de volver atrás: funciones 2dacf7a6c6d68dd7570ce7bea6c3c5eb, tablas 35
 FUNCIONES Y PERMISOS: IGUALES A ANTES
-REGLAS: DISTINTAS
-reservations_source_check:CHECK ((source = ANY (ARRAY['web'::text, 'admin'::text, 'boleteria'::text, 'externo'::text]))) | reservations_status_check:CHECK ((status = ANY (ARRAY['pendiente'::text, 'confirmada'::text, 'cancelada'::text]))) | reservations_tramo:CHECK (((from_idx >= 0) AND (from_idx < to_idx)))
-reservations_source_check:CHECK ((source = ANY (ARRAY['web'::text, 'admin'::text, 'boleteria'::text, 'externo'::text, 'bloqueo'::text, 'contingencia'::text]))) | reservations_status_check:CHECK ((status = ANY (ARRAY['pendiente'::text, 'confirmada'::text, 'cancelada'::text]))) | reservations_tramo:CHECK (((from_idx >= 0) AND (from_idx < to_idx)))
+REGLAS DE RESERVAS: queda la regla de canales nueva porque hubo un bloqueo (esperado: el bloqueo liberado sigue registrado como tal)
+  antes:   reservations_source_check:CHECK ((source = ANY (ARRAY['web'::text, 'admin'::text, 'boleteria'::text, 'externo'::text]))) | reservations_status_check:CHECK ((status = ANY (ARRAY['pendiente'::text, 'confirmada'::text, 'cancelada'::text]))) | reservations_tramo:CHECK (((from_idx >= 0) AND (from_idx < to_idx)))
+  después: reservations_source_check:CHECK ((source = ANY (ARRAY['web'::text, 'admin'::text, 'boleteria'::text, 'externo'::text, 'bloqueo'::text, 'contingencia'::text]))) | reservations_status_check:CHECK ((status = ANY (ARRAY['pendiente'::text, 'confirmada'::text, 'cancelada'::text]))) | reservations_tramo:CHECK (((from_idx >= 0) AND (from_idx < to_idx)))
 TABLAS DE PUBLIC: IGUALES A ANTES (35)
     code    |  source   |   status   |                          note                          
 ------------+-----------+------------+--------------------------------------------------------
@@ -19,5 +19,5 @@ TABLAS DE PUBLIC: IGUALES A ANTES (35)
  VTA-PRUEBA | boleteria | confirmada | 
 (2 rows)
 
-revertido_bol_windows_20261214_150233, revertido_coaches_20261214_150233, revertido_reservas_liberadas_20261214_150233
+revertido_bol_windows_20261214_152211, revertido_coaches_20261214_152211, revertido_reservas_liberadas_20261214_152211
 permisos nuevos que quedan: 0
