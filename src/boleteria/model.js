@@ -105,6 +105,17 @@ export function departures(routes, boleteria, iso, cfg = {}) {
   return out.sort((a, b) => a.sortMin - b.sortMin || String(a.route.to).localeCompare(String(b.route.to)));
 }
 
+// Localidades donde se sube a algún servicio (paradas antes del origen, el origen y las paradas intermedias; no la última).
+// Para una ventanilla que vende pasajes de todas las localidades (bol_windows.sells_all): elige dónde sube el pasajero.
+// La propia boletería va primero; el resto en el orden en que aparecen en los servicios.
+export function boardingPlaces(routes, own = "") {
+  const out = [];
+  const add = (p) => { if (p && !out.some((x) => samePlace(x, p))) out.push(p); };
+  add(own);
+  for (const r of routes || []) { preOf(r).forEach(add); stopsOf(r).slice(0, -1).forEach(add); }
+  return out;
+}
+
 // Ya pasó por la boletería: 15 minutos después de su horario de paso (o de la salida, si sale de acá).
 // Sin horario de paso cargado, se muestra hasta 8 horas después de la salida del origen.
 export const departed = (dep, nowMin) => (dep.board ? nowMin > dep.board.min + 15 : nowMin > minutes(dep.time) + 8 * 60);
