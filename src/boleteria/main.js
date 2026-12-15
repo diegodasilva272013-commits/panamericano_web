@@ -229,6 +229,10 @@ function depLine(d) {
 }
 
 const POS = { ventanilla: "V", pasillo: "P" };
+// sin autorización, una venta lleva hasta 20 asientos (la base controla lo mismo); con un descuento autorizado, los que se aprobaron
+const MAX_SIN_AUT = 20;
+const perPax = (d) => (d.kind === "precio" ? Number(d.value) : (Number(d.original_total) - Number(d.discount_amount)) / d.pax);
+
 const STATE_LABEL = { libre: "libre", vendido: "vendido", reservado: "reservado", bloqueado: "bloqueado", contingencia: "apartado para venta sin internet" };
 const sameSeats = (a, b) => [...a].sort().join(",") === [...b].sort().join(",");
 // la solicitud de descuento de esta venta en preparación (misma salida, tramo y asientos)
@@ -269,7 +273,7 @@ function renderSale() {
       h("strong", {}, short(d.name)), h("small", {}, [d.arrive ? `llega ${d.arrive.time}` : "", f != null ? money(f) : "sin tarifa publicada"].filter(Boolean).join(" · ")));
   }));
 
-  const setN = (n) => { draft.n = Math.max(1, Math.min(20, n)); draft.manual = false; draft.discount = null; renderSale(); };
+  const setN = (n) => { draft.n = Math.max(1, Math.min(Math.max(free, 1), n)); draft.manual = false; draft.discount = null; renderSale(); };
   const qty = h("div", { class: "qty" }, h("span", {}, "Pasajeros"),
     h("button", { type: "button", "aria-label": "Uno menos", onclick: () => setN(draft.n - 1) }, "−"), h("b", { "aria-live": "polite" }, String(draft.n)), h("button", { type: "button", "aria-label": "Uno más", onclick: () => setN(draft.n + 1) }, "+"));
 
@@ -323,7 +327,7 @@ function renderSale() {
       h("input", { placeholder: "Nombre y apellido", value: draft.people[i].name, "aria-label": `Nombre del pasajero del asiento ${s}`, oninput: (e) => { draft.people[i].name = e.target.value; } }),
       h("input", { placeholder: "DNI", inputmode: "numeric", value: draft.people[i].doc, "aria-label": `DNI del pasajero del asiento ${s}`, oninput: (e) => { draft.people[i].doc = e.target.value.replace(/[^\dA-Za-z.-]/g, ""); } }))));
 
-  // descuento con autorización (2 a 5 pasajes, con tarifa publicada)
+  // descuento con autorización (cualquier cantidad de pasajes, al precio que pide la ventanilla; con tarifa publicada)
   const disc = draft.discount;
   const original = unit * draft.seats.length, discAmt = disc ? Number(disc.discount_amount) : 0, total = original - discAmt;
   const discBox = discountBox(dep, fare);
@@ -349,11 +353,12 @@ function renderSale() {
   const go = h("button", { type: "submit", class: "btn btn--primary go" });
   function updTotal() {
     const u = fare ?? num(draft.price), tot = u * draft.seats.length - discAmt;
-    setText(go, !draft.seats.length ? "Elegí los asientos" : !(u > 0) ? "Escribí el precio del pasaje" : `Cobrar ${money(tot)} y emitir`);
+    const big = draft.seats.length > MAX_SIN_AUT && !disc;
+    setText(go, !draft.seats.length ? "Elegí los asientos" : !(u > 0) ? "Escribí el precio del pasaje" : big ? `Más de ${MAX_SIN_AUT} asientos: pedí autorización abajo` : `Cobrar ${money(tot)} y emitir`);
     const r = Number(draft.received) || 0;
     setText(change, r ? (r >= tot ? money(r - tot) : "falta " + money(tot - r)) : "—");
     change.classList.toggle("is-bad", r > 0 && r < tot);
-    go.disabled = !draft.seats.length || !(tot > 0);
+    go.disabled = !draft.seats.length || !(tot > 0) || big;
   }
   updTotal();
 
@@ -367,25 +372,33 @@ function renderSale() {
 
 function discountBox(dep, fare) {
   const n = draft.seats.length;
-  if (fare == null || n < 2 || n > 5) return h("p", { class: "hint" }, n >= 2 && n <= 5 ? "Sin tarifa publicada no se pide descuento." : "Descuento con autorización: para ventas de 2 a 5 pasajes.");
-  if (draft.discount) return h("div", { class: "disc disc--ok" }, h("strong", {}, `Descuento autorizado ${draft.discount.ref}: −${money(draft.discount.discount_amount)}`),
+  if (fare == null) return h("p", { class: "hint" }, "Sin tarifa publicada no se pide descuento.");
+  if (!n) return h("p", { class: "hint" }, "Elegí los asientos para pedir un descuento.");
+  if (draft.discount) return h("div", { class: "disc disc--ok" }, h("strong", {}, `Descuento autorizado ${draft.discount.ref}: ${money(perPax(draft.discount))} por pasaje (−${money(draft.discount.discount_amount)})`),
     h("small", {}, `Autorizó ${draft.discount.decided_by}. Vence ${hm(draft.discount.expires_at)}. Se usa al cobrar esta venta.`),
     h("button", { type: "button", class: "link", onclick: () => { draft.discount = null; renderSale(); } }, "Vender sin el descuento"));
   const req = draftDiscount(dep);
   if (!req) {
-    const reason = h("input", { placeholder: "Motivo (por ejemplo: grupo familiar, contingente)", "aria-label": "Motivo del descuento" });
-    return h("details", { class: "disc" }, h("summary", {}, `Pedir descuento para estos ${n} pasajes`),
-      h("p", { class: "hint" }, "Lo autoriza un administrador de la empresa y te pasa un código de un solo uso. Mientras tanto podés vender sin descuento."),
-      reason, h("button", { type: "button", class: "btn btn--ghost", onclick: async (e) => {
+    const tot = h("small", { class: "sub" });
+    const price = h("input", { inputmode: "numeric", placeholder: "$ por pasaje", "aria-label": "Precio por pasaje que querés cobrar",
+      oninput: (e) => { e.target.value = e.target.value.replace(/[^\d.,]/g, ""); const p = num(e.target.value);
+        setText(tot, p > 0 ? (p < fare ? `${n} × ${money(p)} = ${money(p * n)} (con tarifa: ${money(fare * n)})` : `Tiene que ser menos que la tarifa (${money(fare)})`) : ""); } });
+    const reason = h("input", { placeholder: "Motivo (por ejemplo: contingente, coche completo, grupo familiar)", "aria-label": "Motivo del descuento" });
+    return h("details", { class: "disc", open: n > MAX_SIN_AUT || undefined }, h("summary", {}, `Pedir descuento para ${n === 1 ? "este pasaje" : `estos ${n} pasajes`}`),
+      h("p", { class: "hint" }, `Escribí el precio por pasaje que querés cobrar (tarifa ${money(fare)}). Lo autoriza un administrador y te pasa un código de un solo uso.${n > MAX_SIN_AUT ? "" : " Mientras tanto podés vender sin descuento."}`),
+      price, tot, reason, h("button", { type: "button", class: "btn btn--ghost", onclick: async (e) => {
+        const p = num(price.value);
+        if (!(p > 0) || p >= fare) { toast(`Escribí el precio por pasaje: más de $ 0 y menos que la tarifa (${money(fare)}).`, "err", 6000); return; }
         e.target.disabled = true;
-        try { await rpc("bol_discount_request", { p_route: dep.routeId, p_date: dep.date, p_time: dep.time, p_from: dep.idx, p_to: draft.to, p_seats: draft.seats, p_reason: reason.value }); draft.manual = true; toast("Pedido enviado a la administración.", "ok"); await loadDiscounts(); }
+        try { await rpc("bol_discount_request", { p_route: dep.routeId, p_date: dep.date, p_time: dep.time, p_from: dep.idx, p_to: draft.to, p_seats: draft.seats, p_reason: reason.value, p_price: p }); draft.manual = true; toast("Pedido enviado a la administración.", "ok"); await loadDiscounts(); }
         catch (x) { toast(why(x), "err", 6000); e.target.disabled = false; }
       } }, "Solicitar descuento"));
   }
-  if (req.status === "pendiente") return h("div", { class: "disc" }, h("strong", {}, `Descuento ${req.ref}: esperando autorización`), h("small", {}, "Los asientos elegidos tienen que ser estos mismos para usarlo."),
+  if (req.status === "pendiente") return h("div", { class: "disc" }, h("strong", {}, `Descuento ${req.ref}: esperando autorización`),
+    h("small", {}, `${req.requested_price != null ? `Pediste ${money(req.requested_price)} por pasaje. ` : ""}Los asientos elegidos tienen que ser estos mismos para usarlo.`),
     h("button", { type: "button", class: "link", onclick: async () => { try { await rpc("bol_discount_cancel", { p_id: req.id }); await loadDiscounts(); } catch (x) { toast(why(x), "err"); } } }, "Cancelar el pedido"));
   const code = h("input", { placeholder: "XXXX-XXXX-XXXX-XXXX", autocomplete: "off", spellcheck: "false", "aria-label": "Código de autorización", class: "mono" });
-  return h("div", { class: "disc" }, h("strong", {}, `Descuento ${req.ref} aprobado: −${money(req.discount_amount)}`), h("small", {}, `Vence ${hm(req.expires_at)}. Escribí el código que te pasó la administración.`),
+  return h("div", { class: "disc" }, h("strong", {}, `Descuento ${req.ref} aprobado: ${money(perPax(req))} por pasaje (−${money(req.discount_amount)})`), h("small", {}, `Vence ${hm(req.expires_at)}. Escribí el código que te pasó la administración.`),
     code, h("button", { type: "button", class: "btn btn--ghost", onclick: async (e) => {
       e.target.disabled = true;
       try {

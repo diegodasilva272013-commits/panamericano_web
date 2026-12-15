@@ -57,7 +57,11 @@ Las tres reglas que cambian la oferta arrancan **apagadas** y se prenden en Pane
 - **Usuario desactivado:** la base rechaza sus operaciones al instante, aunque tenga la sesión abierta; sus registros quedan.
 - **Bloqueo de asientos** sin ser administrador: estado propio («bloqueado»), no genera boleto, venta ni movimiento de caja, queda
   registrado. Lo libera quien bloqueó o un supervisor. No vence solo.
-- **Descuentos de 2 a 5 pasajes:** el boletero pide, un administrador (permiso «Autorizar descuentos») aprueba monto o porcentaje.
+- **Descuentos sin tope de pasajes (2026-12-15):** el boletero elige los asientos que quiera (1 o más, hasta el coche entero) y escribe
+  el precio por pasaje que quiere cobrar; un administrador (permiso «Autorizar descuentos») lo aprueba tal cual o lo cambia
+  (precio por pasaje, monto o porcentaje). Sin autorización, una venta lleva hasta 20 asientos; con el descuento autorizado, los
+  que se aprobaron. Base: `supabase/actualizar-2026-12-15-descuentos-libres.sql` (volver atrás: `revertir-2026-12-15-descuentos-libres.sql`;
+  prueba que no deja nada: `prueba-descuentos-libres-2026-12-15.sql`).
   El código es de 16 caracteres (`XXXX-XXXX-XXXX-XXXX`, alfabeto de 32 símbolos, 80 bits de azar criptográfico); la base guarda solo
   la huella, nunca el código en claro, y una huella no se repite nunca. Se muestra **una sola vez** al que aprueba. Queda atado al
   pedido, la ventanilla, la caja, el viaje y los asientos; vence (60 minutos por defecto); 5 intentos fallidos en 15 minutos bloquean;
