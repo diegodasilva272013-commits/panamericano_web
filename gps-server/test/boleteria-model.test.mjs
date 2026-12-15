@@ -1,7 +1,7 @@
 // Boletería: salidas por boletería con los horarios publicados en el panel (ida y vuelta, y coches que pasan después de medianoche).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { departures, departed, ticketTimes, bestSeats, fareOf } from "../../src/boleteria/model.js";
+import { departures, departed, ticketTimes, bestSeats, fareOf, boardingPlaces } from "../../src/boleteria/model.js";
 
 const ROUTES = [
   { id: "jj-lq", from: "San Salvador de Jujuy", to: "La Quiaca*", stops: ["Purmamarca", "Tilcara", "Humahuaca", "La Quiaca"], times: ["10:45", "23:00"],
@@ -48,4 +48,20 @@ test("propone asientos juntos y adelante, salteando los ocupados en ese tramo", 
   const bus = { rows: [["1", "2", null, "3", "4"], ["5", "6", null, "7", "8"]] };
   assert.deepEqual(bestSeats(bus, [{ seat: "1", from: 0, to: 2 }], 0, 1, 2), ["3", "4"]);
   assert.deepEqual(bestSeats(bus, [{ seat: "1", from: 0, to: 2 }], 2, 3, 2), ["1", "2"], "el 1 se libera desde la parada 2");
+});
+
+test("boardingPlaces: localidades donde se sube (para la ventanilla que vende todas), con la propia primero y sin repetir", () => {
+  const routes = [
+    { from: "San Salvador de Jujuy", pre: ["Perico"], stops: ["Tilcara", "Humahuaca", "La Quiaca"] },
+    { from: "La Quiaca", stops: ["Humahuaca", "Tilcara", "San Salvador de Jujuy*", "Perico"] },
+  ];
+  assert.deepEqual(boardingPlaces(routes, "San Salvador de Jujuy"), ["San Salvador de Jujuy", "Perico", "Tilcara", "Humahuaca", "La Quiaca"]);
+  // la última parada de cada servicio no es lugar de subida (salvo que lo sea en otro servicio)
+  assert.deepEqual(boardingPlaces([{ from: "Tilcara", stops: ["Iruya"] }]), ["Tilcara"]);
+});
+
+test("la ventanilla que vende todas las localidades lista las salidas de la localidad elegida (sube en Humahuaca)", () => {
+  const deps = departures(ROUTES, "Humahuaca", "2026-12-20");
+  assert.deepEqual([...new Set(deps.map((d) => d.routeId))].sort(), ["jj-lq", "lq-jj"]);
+  assert.ok(deps.every((d) => d.stops[d.idx] === "Humahuaca" && d.dests.every((x) => x.idx > d.idx)));
 });

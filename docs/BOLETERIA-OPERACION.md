@@ -54,6 +54,13 @@ Las tres reglas que cambian la oferta arrancan **apagadas** y se prenden en Pane
   Sin caja abierta no se vende. El cierre muestra esperado, contado y diferencia, y no deja cerrar con QR pendientes o ventas sin
   internet sin conciliar. Dos turnos superpuestos no se mezclan; el turno nuevo no arrastra nada.
 - **Alcance por ventanilla en el servidor:** la ventanilla B no ve ni opera ventas, cajas ni reportes de la A, aunque tenga el número.
+- **Ventanillas que venden pasajes de todas las localidades (2026-12-15c):** cada ventanilla vende, por regla, los pasajes que suben en
+  su boletería. Con la opción «Qué pasajes vende → Los de todas las localidades» (Gestión → Ventanillas, `bol_windows.sells_all`)
+  vende también los que suben en cualquier otra parada: arriba de la lista de salidas elige «Sube en» (Perico, Tilcara, La Quiaca…).
+  La venta, el boleto, el cobro y la caja quedan en esa ventanilla (su boletería y su facturación); no ve ventas ni cajas de otras.
+  Se prendió en las ventanillas de San Salvador de Jujuy (pedido de la empresa). Horarios, directos, tarifas, asientos por coche y
+  descuentos siguen iguales. Base: `supabase/actualizar-2026-12-15c-boleterias-venden-todo.sql` (volver atrás:
+  `revertir-2026-12-15c-boleterias-venden-todo.sql`; prueba que no deja nada: `prueba-boleterias-venden-todo-2026-12-15c.sql`).
 - **Usuario desactivado:** la base rechaza sus operaciones al instante, aunque tenga la sesión abierta; sus registros quedan.
 - **Bloqueo de asientos** sin ser administrador: estado propio («bloqueado»), no genera boleto, venta ni movimiento de caja, queda
   registrado. Lo libera quien bloqueó o un supervisor. No vence solo.

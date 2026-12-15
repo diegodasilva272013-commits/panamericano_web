@@ -7,7 +7,7 @@ import { SUPABASE } from "../scripts/config.js";
 import { mergeContent } from "../scripts/data.js";
 import { DEFAULT_CONTENT } from "../content/defaults.js";
 import { h, icon, toast, confirmBox } from "../admin/ui.js";
-import { departures, departed, freeIn, fareOf, ticketTimes, money, short, docPretty, placeOf, mapSeats, mapFloors, seatPos, seatState, bestSeatsMap, freeInMap } from "./model.js";
+import { departures, boardingPlaces, samePlace, departed, freeIn, fareOf, ticketTimes, money, short, docPretty, placeOf, mapSeats, mapFloors, seatPos, seatState, bestSeatsMap, freeInMap } from "./model.js";
 import { printTickets, qrSvg, setPaper } from "./ticket.js";
 import * as off from "./offline.js";
 
@@ -55,7 +55,7 @@ const DEV_SHORT = DEVICE.replace(/-/g, "").slice(0, 4).toUpperCase();
 setPaper(EQ.paper);
 
 // ---------------------------------------------------------------- estado
-const S = { me: null, content: null, cfg: {}, date: todayJ(), deps: [], info: new Map(), sel: null, tab: "vender", mp: false, loading: false, caja: null, discounts: [], offline: false, pkg: null };
+const S = { me: null, content: null, cfg: {}, date: todayJ(), deps: [], info: new Map(), sel: null, tab: "vender", mp: false, loading: false, caja: null, discounts: [], offline: false, pkg: null, board: "" };
 let draft = null;
 const newDraft = (dep) => ({ key: dep.key, to: dep.dests.at(-1).idx, n: 1, seats: [], manual: false, people: [], price: "", method: "efectivo", received: "", ref: "", mode: "vender", blockSel: [], releaseSel: [], reason: "", discount: null });
 
@@ -137,7 +137,11 @@ function shell() {
   const day = h("div", { class: "days", role: "group", "aria-label": "Día" });
   const tab = (t, ic, label) => h("button", { type: "button", role: "tab", "data-t": t, onclick: () => { S.tab = t; render(); if (t === "caja") loadCaja(); if (t === "historial") loadHist(); if (t === "equipo") loadEquipo(); } }, icon(ic, 18), label);
   const tabs = h("div", { class: "tabs2", role: "tablist" }, tab("vender", "reservas", "Vender"), tab("caja", "coin", "Mi caja"), tab("historial", "historial", "Historial"), tab("equipo", "ajustes", "Equipo"));
-  els = { day, tabs, list: h("div", { class: "deps", role: "list" }), sale: h("section", { class: "sale", "aria-live": "polite" }),
+  // ventanilla que vende pasajes de todas las localidades: elige dónde sube el pasajero (por defecto, su boletería)
+  const pick = S.me.sells_all ? h("label", { class: "boardpick" }, h("span", {}, "Sube en"),
+    h("select", { "aria-label": "Localidad donde sube el pasajero", onchange: (e) => { S.board = e.target.value; S.sel = null; draft = null; renderBoardTitle(); loadDeps(); } },
+      ...boardingPlaces(S.content.routes, S.me.boleteria).map((p) => h("option", { value: p, selected: samePlace(p, boardAt()) }, p)))) : null;
+  els = { boardTitle: h("h1", {}), boardPick: pick, day, tabs, list: h("div", { class: "deps", role: "list" }), sale: h("section", { class: "sale", "aria-live": "polite" }),
     caja: h("section", { class: "caja", hidden: true }), hist: h("section", { class: "caja", hidden: true }), equipo: h("section", { class: "caja", hidden: true }),
     status: h("span", { class: "top__st" }), pend: h("button", { type: "button", class: "top__pend", hidden: true, onclick: () => { S.tab = "equipo"; render(); loadEquipo(); } }) };
   app.replaceChildren(h("div", { class: "erp bol" },
@@ -148,13 +152,20 @@ function shell() {
       h("div", { class: "top__me" }, els.pend, els.status, h("span", {}, S.me.name, h("small", { class: "block sub" }, `Caja desde ${hm(S.caja.opened_at)}`)),
         h("button", { type: "button", class: "link", onclick: async () => { await sb.auth.signOut(); location.reload(); } }, icon("logout", 16), "Salir"))),
     h("main", { class: "bol__main" },
-      h("div", { class: "board" }, h("div", { class: "board__head" }, h("h1", {}, "Salidas"), day), els.list),
+      h("div", { class: "board" }, h("div", { class: "board__head" }, els.boardTitle, els.boardPick, day), els.list),
       els.sale, els.caja, els.hist, els.equipo)));
+  renderBoardTitle();
   render();
 }
+function renderBoardTitle() { setText(els.boardTitle, boardOther() ? `Salidas desde ${short(boardAt())}` : "Salidas"); }
+
+// Dónde sube el pasajero: la boletería de la ventanilla o, si la ventanilla vende pasajes de todas las localidades
+// (lo prende la administración en Gestión → Ventanillas), la localidad elegida arriba de la lista de salidas.
+const boardAt = () => (S.me.sells_all && S.board ? S.board : S.me.boleteria);
+const boardOther = () => !samePlace(boardAt(), S.me.boleteria);
 
 async function loadDeps(quiet = false) {
-  const deps = departures(S.content.routes, S.me.boleteria, S.date, S.cfg).filter((d) => S.date !== todayJ() || !departed(d, nowMin()));
+  const deps = departures(S.content.routes, boardAt(), S.date, S.cfg).filter((d) => S.date !== todayJ() || !departed(d, nowMin()));
   S.deps = deps;
   if (!quiet) { S.loading = true; render(); }
   const results = await Promise.all(deps.map((d) => rpc("bol_trip_state", { p_route: d.routeId, p_date: d.date, p_time: d.time }).then((r) => [d.key, r], () => [d.key, null])));
@@ -217,7 +228,8 @@ const freeCount = (dep) => { const info = S.info.get(dep.key); return info ? fre
 function renderList() {
   if (S.loading && !S.deps.length) { els.list.replaceChildren(h("p", { class: "hint" }, "Cargando salidas…")); return; }
   if (!S.deps.length) {
-    els.list.replaceChildren(h("div", { class: "empty" }, h("strong", {}, S.date === todayJ() ? "No quedan salidas hoy desde esta boletería." : "No hay salidas ese día desde esta boletería."),
+    els.list.replaceChildren(h("div", { class: "empty" }, h("strong", {}, boardOther() ? (S.date === todayJ() ? `No quedan salidas hoy desde ${short(boardAt())}.` : `No hay salidas ese día desde ${short(boardAt())}.`)
+        : (S.date === todayJ() ? "No quedan salidas hoy desde esta boletería." : "No hay salidas ese día desde esta boletería.")),
       h("p", { class: "hint" }, S.cfg.directOnly ? "Por ahora solo se venden servicios directos, de terminal a terminal." : "Elegí otro día arriba."))); return;
   }
   els.list.replaceChildren(...S.deps.map((d) => {

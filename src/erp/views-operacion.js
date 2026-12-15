@@ -37,6 +37,7 @@ export function ventanillas(ctx) {
   const fill = () => put(out,
     table({ label: "Ventanillas", empty: "Todavía no hay ventanillas. Tocá «Crear una ventanilla».", rows: wins, onRow: ctx.can("usuarios.administrar") ? (w) => form(w) : null, cols: [
       { h: "Ventanilla", c: (w) => h("span", {}, h("strong", {}, w.name), h("small", { class: "sub block" }, w.boleteria)) },
+      { h: "Qué pasajes vende", c: (w) => (w.sells_all ? chip("Todas las localidades", "ok") : `Los que suben en ${w.boleteria}`) },
       { h: "Quiénes trabajan", c: (w) => (w.users.length ? w.users.map((u) => u.name).join(", ") : "—") },
       { h: "Cajas abiertas", num: true, c: (w) => String(w.open) },
       { h: "Estado", c: (w) => chip(w.active ? "Activa" : "Desactivada", w.active ? "ok" : "off") }] }),
@@ -45,21 +46,25 @@ export function ventanillas(ctx) {
     const bols = [...new Set([...(ctx.data().content.boleterias || []).map((b) => b.name), ...(ctx.data().content.routes || []).flatMap((r) => [...(r.pre || []), r.from])])];
     const f = { name: input({ label: "Nombre", value: w?.name || "", placeholder: "Por ejemplo: Jujuy · Ventanilla 1", max: 60 }),
       bol: input({ label: "Boletería (donde suben los pasajeros)", options: bols.map((b) => [b, b]), value: w?.boleteria || bols[0] }),
-      active: input({ label: "Estado", options: [["1", "Activa"], ["0", "Desactivada"]], value: w && !w.active ? "0" : "1" }) };
+      active: input({ label: "Estado", options: [["1", "Activa"], ["0", "Desactivada"]], value: w && !w.active ? "0" : "1" }),
+      // por ejemplo, la terminal de San Salvador de Jujuy vende pasajes que suben en Perico, Tilcara, La Quiaca, etc.
+      all: input({ label: "Qué pasajes vende", options: [["0", "Solo los que suben en su boletería"], ["1", "Los de todas las localidades"]], value: w?.sells_all ? "1" : "0" }) };
     const assigned = new Set((w?.users || []).map((u) => u.user_id));
     const checks = people.map((p) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: assigned.has(p.id), "data-id": p.id }), h("span", {}, p.name, h("small", { class: "sub block" }, p.sub))));
     const save = h("button", { type: "submit", class: "btn btn--primary" }, "Guardar");
     const fm = h("form", { class: "payform payform--flat", onsubmit: async (e) => {
       e.preventDefault(); save.disabled = true;
       try {
-        const saved = await rpc("bol_window_save", { p_id: w?.id || null, p_name: f.name.get(), p_boleteria: f.bol.get(), p_active: f.active.get() === "1" });
+        const saved = await rpc("bol_window_save", { p_id: w?.id || null, p_name: f.name.get(), p_boleteria: f.bol.get(), p_active: f.active.get() === "1", p_sells_all: f.all.get() === "1" });
         for (const c of fm.querySelectorAll("input[data-id]")) {
           const on = c.checked, was = assigned.has(c.dataset.id);
           if (on !== was) await rpc("bol_window_assign", { p_window: saved.id, p_user: c.dataset.id, p_on: on });
         }
         dr.close(); toast("Ventanilla guardada.", "ok"); load();
       } catch (x) { toast(why(x), "err", 8000); save.disabled = false; }
-    } }, f.name.el, f.bol.el, f.active.el, h("p", { class: "lbl" }, "Quiénes pueden trabajar acá"), ...(checks.length ? checks : [h("p", { class: "hint" }, "Primero creá los usuarios en Vendedores y guardas o en Usuarios y permisos.")]),
+    } }, f.name.el, f.bol.el, f.active.el, f.all.el,
+      h("small", { class: "hint" }, "«Todas las localidades»: vende pasajes que suben en cualquier parada. La venta y el cobro quedan en esta ventanilla y su caja."),
+      h("p", { class: "lbl" }, "Quiénes pueden trabajar acá"), ...(checks.length ? checks : [h("p", { class: "hint" }, "Primero creá los usuarios en Vendedores y guardas o en Usuarios y permisos.")]),
       h("div", { class: "payform__act" }, save));
     const dr = drawer({ title: w ? w.name : "Crear una ventanilla", sub: "Puesto de venta de una boletería", body: fm });
   }

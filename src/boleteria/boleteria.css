@@ -25,6 +25,8 @@
 .board__head{padding:18px 18px 12px;border-bottom:1px solid var(--rule-2)}
 .board__head h1{font:700 26px var(--f-display);letter-spacing:-.025em}
 .days{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.boardpick{display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:700;font-size:13.5px}
+.boardpick select{flex:1;min-height:36px;padding:0 8px;border-radius:8px;border:1px solid var(--rule-2);background:transparent;font:600 14px var(--f-text);color:var(--ink)}
 .days button{min-height:36px;padding:0 12px;border-radius:8px;font-weight:700;font-size:13.5px;box-shadow:inset 0 0 0 1px var(--rule-2)}
 .days button::first-letter{text-transform:uppercase}
 .days button.is-on{background:var(--ink);color:var(--sheet);box-shadow:none}
