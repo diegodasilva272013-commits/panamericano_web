@@ -1,28 +1,75 @@
-import { ROUTES, ORIGINS, destinationsFor, search, short, TZ, esc, shown } from "./data.js";
+import { ROUTES, ORIGINS, BOOKING, short, TZ, esc, shown, serves, sellsTo, runsOn, periEnds, continuesToPerico, publicTerminus } from "./data.js";
+
+import { cityCopy } from "./place-label.js";
 
 const $ = (s) => document.querySelector(s);
-const norm = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "");
-const WD = ["dom", "lun", "mar", "mie", "jue", "vie", "sab"];
-
-const parts = () => {
-  const p = new Intl.DateTimeFormat("es-AR", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false, weekday: "short" }).formatToParts(new Date());
-  return {
-    min: (+p.find((x) => x.type === "hour").value % 24) * 60 + +p.find((x) => x.type === "minute").value,
-    wd: Math.max(0, WD.indexOf(norm(p.find((x) => x.type === "weekday").value.toLowerCase().replace(".", "")))),
-  };
+const localClock = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const parts = (now = new Date()) => {
+  const p = Object.fromEntries(localClock.formatToParts(now).map(({ type, value }) => [type, value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, min: Number(p.hour) * 60 + Number(p.minute) };
 };
 export const nowInJujuy = () => parts().min;
 
+const clockTime = (t) => /^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(String(t ?? "").trim()) ? String(t).trim().padStart(5, "0") : null;
 const toMin = (t) => { const [h, m] = t.split(":"); return +h * 60 + +m; };
-const fmtClock = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const fmtClock = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const fmtEta = (d) => (d <= 0 ? "ahora" : d < 60 ? `${d} min` : `${Math.floor(d / 60)} h${d % 60 ? ` ${d % 60} min` : ""}`);
-const slotLabel = (x) => x.days || (x.peri ? (x.peri.kind === "viene" ? `viene de Perico ${x.peri.time}` : `sigue a Perico ${x.peri.time}`) : (x.service === "Ruta 9" ? "" : x.service));
-const daysOk = (days, wd) => {
-  if (!days) return true;
-  const t = norm(days.toLowerCase());
-  if (t.includes("domingo")) return wd === 0;
-  return t.split(/[·,\s]+/).filter(Boolean).some((x) => WD[wd].startsWith(x.slice(0, 3)));
-};
+const shiftDay = (date, delta) => new Date(Date.parse(date + "T00:00:00Z") + delta * 86400000).toISOString().slice(0, 10);
+const slotLabel = (x) => !x.bookable ? "Consultar en boletería" : x.days || (x.peri ? (x.peri.kind === "viene" ? `viene de Perico ${x.peri.time}` : `sigue a Perico ${x.peri.time}`) : (x.service === "Ruta 9" ? "" : x.service));
+
+// Solo para el cuadro informativo. No se duplican viajes en la base ni se cambia el buscador de reservas.
+export function publicDepartures(origin) {
+  return ROUTES.flatMap((r) => {
+    const pre = r.pre || [];
+    const stops = r.stops || [];
+    const places = [...pre, r.from, ...stops];
+    const start = places.indexOf(r.from);
+    const from = places.indexOf(origin);
+    if (from < 0 || from === places.length - 1) return [];
+    return (r.times || []).flatMap((baseTime) => {
+      if (!shown(r, baseTime)) return [];
+      const startTime = clockTime(baseTime);
+      if (!startTime) return [];
+      // Un coche se puede anunciar desde una parada solo si tiene hora de paso explícita y válida.
+      const time = from === start ? startTime : clockTime(r.passes?.[baseTime]?.[origin]);
+      if (!time) return [];
+      // Los coches que salen de una parada anterior pueden pertenecer al servicio del día siguiente.
+      // En paradas posteriores conservamos el salto a medianoche del recorrido, no solo de la primera hora.
+      let offset = 0;
+      if (from < start && toMin(time) > toMin(startTime)) offset = -1;
+      if (from > start) {
+        let prev = toMin(startTime);
+        for (const stop of places.slice(start + 1, from + 1)) {
+          const pass = clockTime(r.passes?.[baseTime]?.[stop]);
+          if (!pass) continue;
+          const minute = toMin(pass);
+          if (minute < prev) offset++;
+          prev = minute;
+        }
+      }
+      const continuation = continuesToPerico(r, baseTime);
+      const laQuiacaReturn = r.from === "La Quiaca" && stops.includes("San Salvador de Jujuy");
+      const stopsAhead = places.slice(from + 1).filter((stop) =>
+        serves(r, baseTime, stop) && !(stop === "Perico" && laQuiacaReturn && !continuation));
+      // Datos anteriores guardaban Perico solo como hora de paso, no en la lista reservable.
+      if (continuation && origin !== "Perico" && !stopsAhead.includes("Perico")) stopsAhead.push("Perico");
+      const destinations = stopsAhead.filter((stop) => {
+        if (from === start) return (stop === "Perico" && continuation) || (stop === "San Salvador de Jujuy" && laQuiacaReturn) || (stops.includes(stop) && sellsTo(r, stop));
+        if (!BOOKING?.directOnly) return true;
+        const fare = Number(r.pairFares?.[origin]?.[stop]);
+        return Number.isFinite(fare) && fare > 0;
+      });
+      const bookableDestinations = from === start && r.bookable !== false ? destinations.filter((stop) => stops.includes(stop) && sellsTo(r, stop)) : [];
+      return destinations.length ? [{ time, offset, destinations, bookableDestinations, days: r.days?.[baseTime], service: r.service, note: r.note,
+        bookable: from === start, via: r.via, to: publicTerminus(r, baseTime), stopsAhead, continuation, peri: from === start ? periEnds(r, baseTime) : null }] : [];
+    });
+  });
+}
+
+const candidateOrigins = () => [...new Set([...ORIGINS, ...ROUTES.flatMap((r) => [...(r.pre || []), ...(r.stops || [])])])];
+const scheduleOrigins = () => candidateOrigins().filter((o) => publicDepartures(o).length);
+const scheduleDestinations = (origin) => [...new Set(publicDepartures(origin).flatMap((row) => row.destinations))];
+const runsOnBoardingDay = (row, date) => runsOn(row.days, shiftDay(date, -row.offset));
 
 export const state = { origin: ORIGINS[0], dest: "Tilcara" };
 
@@ -33,7 +80,7 @@ export function fillSelect(sel, items, value) {
 
 export function setRoute(origin, dest) {
   state.origin = origin;
-  const ds = destinationsFor(origin);
+  const ds = scheduleDestinations(origin);
   state.dest = ds.includes(dest) ? dest : ds[0];
   render(true);
 }
@@ -41,55 +88,74 @@ export function setRoute(origin, dest) {
 /* ---------- Tablero de salidas ---------- */
 let prevTimes = [];
 function renderBoard(animate) {
-  const { min, wd } = parts();
+  const { min, date } = parts();
   $("#board-clock").textContent = fmtClock(min);
 
   const rows = [];
-  ROUTES.filter((r) => r.from === state.origin).forEach((r) =>
-    r.times.forEach((t) => {
-      const delta = toMin(t) - min;
-      const day = delta < 0 ? (wd + 1) % 7 : wd;
-      if (!daysOk(r.days?.[t], day) || !shown(r, t)) return;
-      rows.push({ time: t, tomorrow: delta < 0, delta: delta < 0 ? delta + 1440 : delta, to: r.to, via: r.via, days: r.days?.[t], dest: r.stops[r.stops.length - 1] });
-    })
-  );
-  rows.sort((a, b) => a.delta - b.delta);
+  const departures = publicDepartures(state.origin);
+  for (let ahead = 0; ahead <= 7 && rows.length < 6; ahead++) {
+    const boardingDate = shiftDay(date, ahead);
+    const dayRows = departures.filter((x) => runsOnBoardingDay(x, boardingDate))
+      .sort((a, b) => a.time.localeCompare(b.time) || Number(b.bookable) - Number(a.bookable));
+    for (const row of dayRows) {
+      const delta = toMin(row.time) - min + ahead * 1440;
+      if (delta < 0) continue;
+      const dest = row.destinations.at(-1);
+      const to = short(row.bookable && !BOOKING?.directOnly ? row.to : dest);
+      const via = row.bookable && !BOOKING?.directOnly && !row.continuation
+        ? String(row.via ?? "").split(" · ").map(short).join(" · ")
+        : row.stopsAhead.slice(0, row.stopsAhead.indexOf(dest)).map(short).join(" · ");
+      rows.push({ ...row, bookable: row.bookableDestinations.includes(dest), boardingDate, delta, ahead, dest, to, via });
+    }
+  }
   const list = rows.slice(0, 6);
 
   $("#board-rows").innerHTML = list.map((x, i) => {
     const changed = animate || prevTimes[i] !== x.time;
     const digits = x.time.split("").map((c, k) => `<span class="d${changed ? " flip" : ""}" style="--k:${k + i * 2}">${c}</span>`).join("");
-    return `<li><button type="button" class="brow${i === 0 ? " is-first" : ""}" data-book="${x.time}" data-dest="${esc(x.dest)}" aria-label="Reservar salida de las ${x.time} hacia ${esc(x.to)}">
+    const open = x.bookable
+      ? `<button type="button" data-book="${x.time}" data-dest="${esc(x.dest)}" data-date="${x.boardingDate}" aria-label="Reservar salida de las ${x.time} hacia ${esc(x.to)}"`
+      : "<div";
+    const eta = x.ahead > 1 ? new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", timeZone: "UTC" }).format(new Date(shiftDay(date, x.ahead) + "T12:00Z"))
+      : (i === 0 && x.delta <= 1 ? "Saliendo" : "En " + fmtEta(x.delta)) + (x.ahead === 1 ? " · mañana" : "");
+    return `<li>${open} class="brow${i === 0 ? " is-first" : ""}">
       <span class="brow__time">${digits}</span>
       <span class="brow__to"><b>${esc(x.to)}</b><small>${esc([x.via, x.days].filter(Boolean).join(" · "))}</small></span>
-      <span class="brow__eta">${i === 0 && x.delta <= 1 ? "Saliendo" : "En " + fmtEta(x.delta)}${x.tomorrow ? " · mañana" : ""}</span>
-      <span class="brow__go" aria-hidden="true">Reservar</span>
-    </button></li>`;
+      <span class="brow__eta">${esc(eta)}</span>
+      ${x.bookable ? '<span class="brow__go" aria-hidden="true">Reservar</span>' : ""}
+    ${x.bookable ? "</button>" : "</div>"}</li>`;
   }).join("") || `<li class="empty">No hay salidas cargadas desde este origen.</li>`;
   prevTimes = list.map((x) => x.time);
 
-  $("#board-note").textContent = list.some((x) => x.to.endsWith("*"))
-    ? "* Algunas salidas continúan hasta La Quiaca: confirmalo en boletería. Horarios relevados en jul-2026; pueden variar en feriados y Carnaval."
-    : "Horarios relevados en jul-2026; pueden variar en feriados y Carnaval.";
+  $("#board-note").textContent = [
+    list.some((x) => x.to.endsWith("*")) ? "* Algunas salidas continúan hasta La Quiaca: confirmalo en boletería." : "",
+    list.some((x) => !x.bookable) ? "Para los tramos sin reserva online, consultá en boletería." : "",
+    "Los horarios pueden variar en feriados y Carnaval.",
+  ].filter(Boolean).join(" ");
 }
 
 /* ---------- Todas las salidas hacia un destino ---------- */
 function renderPicker() {
   const { origin, dest } = state;
-  $("#s-origins").innerHTML = ORIGINS.map((o) => `<button type="button" aria-pressed="${o === origin}" data-o="${esc(o)}">${esc(short(o))}</button>`).join("");
-  $("#s-dests").innerHTML = destinationsFor(origin).map((d) => `<button type="button" aria-pressed="${d === dest}" data-d="${esc(d)}">${esc(d)}</button>`).join("");
+  $("#s-origins").innerHTML = scheduleOrigins().map((o) => `<button type="button" aria-pressed="${o === origin}" data-o="${esc(o)}">${esc(short(o))}</button>`).join("");
+  $("#s-dests").innerHTML = scheduleDestinations(origin).map((d) => `<button type="button" aria-pressed="${d === dest}" data-d="${esc(d)}">${esc(short(d))}</button>`).join("");
 
-  const list = search(origin, dest);
-  const now = nowInJujuy();
-  const next = list.find((x) => toMin(x.time) >= now) || list[0];
+  const { date, min: now } = parts();
+  const list = publicDepartures(origin)
+    .filter((x) => x.destinations.includes(dest) && runsOnBoardingDay(x, date))
+    .sort((a, b) => a.time.localeCompare(b.time) || Number(b.bookable) - Number(a.bookable));
+  const next = list.find((x) => toMin(x.time) >= now);
   $("#s-grid").innerHTML = list.map((x) => {
-    const past = toMin(x.time) < now && next && toMin(next.time) >= now;
-    return `<button type="button" class="slot${past ? " is-past" : ""}${x === next ? " is-next" : ""}" data-book="${x.time}" aria-label="Reservar salida de las ${x.time}">
-      <b>${x.time}</b><small>${esc(slotLabel(x))}</small></button>`;
-  }).join("") || `<p class="empty">No hay servicios cargados para este tramo.</p>`;
-  $("#s-count").textContent = list.length ? `${short(origin)} → ${dest} · ${list.length} salidas por día` : "";
+    const classes = `slot${toMin(x.time) < now ? " is-past" : ""}${x === next ? " is-next" : ""}`;
+    const bookable = x.bookableDestinations.includes(dest);
+    const inside = `<b>${x.time}</b><small>${esc(slotLabel({ ...x, bookable }))}</small>`;
+    return bookable
+      ? `<button type="button" class="${classes}" data-book="${x.time}" data-date="${date}" aria-label="Reservar salida de las ${x.time}">${inside}</button>`
+      : `<div class="${classes}">${inside}</div>`;
+  }).join("") || `<p class="empty">No hay servicios cargados para hoy en este tramo.</p>`;
+  $("#s-count").textContent = list.length ? `${short(origin)} → ${short(dest)} · ${list.length} ${list.length === 1 ? "salida hoy" : "salidas hoy"}` : "";
   const notes = [...new Set(list.map((x) => x.note))];
-  $("#s-note").textContent = notes.join(" ");
+  $("#s-note").textContent = cityCopy(notes.join(" "));
 }
 
 function render(animate = false) { renderPicker(); renderBoard(animate); }
@@ -101,8 +167,10 @@ export function initSchedule({ onBook }) {
     const b = e.target.closest("[data-book]");
     if (!b || !b.closest("#horarios")) return;
     const fromBoard = b.classList.contains("brow");
-    onBook({ origin: state.origin, dest: fromBoard ? b.dataset.dest : state.dest, time: b.dataset.book });
+    onBook({ origin: state.origin, dest: fromBoard ? b.dataset.dest : state.dest, time: b.dataset.book, date: b.dataset.date });
   });
-  render(true);
-  setInterval(() => renderBoard(false), 15000);
+  const origins = scheduleOrigins();
+  setRoute(origins.includes(state.origin) ? state.origin : origins[0], state.dest);
+  let day = parts().date;
+  setInterval(() => { const nextDay = parts().date; if (nextDay !== day) { day = nextDay; renderPicker(); } renderBoard(false); }, 15000);
 }

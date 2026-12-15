@@ -24,6 +24,8 @@
 .seg button,.chips button{min-height:44px;padding:0 20px;border-radius:99px;font-size:14px;font-weight:600;color:var(--muted);transition:background .35s var(--ease),color .3s}
 .seg button:hover,.chips button:hover{color:var(--text)}
 .seg button[aria-pressed=true]{background:var(--text);color:var(--bg)}
+#s-origins{flex-wrap:wrap;max-width:100%;border-radius:24px}
+@media(max-width:600px){#s-origins button{flex:1 0 auto;padding-inline:12px}}
 .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 .chips button{border:1px solid var(--line)}
 .chips button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}

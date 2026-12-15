@@ -1,6 +1,7 @@
 // Capa de datos de la web. El contenido real vive en la base (se edita desde /admin);
 // acá se mezcla con los valores por defecto (src/content/defaults.js) y se expone como "enlaces vivos":
 // cuando setContent() reasigna una variable, todos los módulos que la importan ven el valor nuevo.
+import { setCityLabel } from "./place-label.js";
 import { DEFAULT_CONTENT } from "../content/defaults.js";
 
 export const TZ = "America/Argentina/Jujuy";
@@ -25,6 +26,7 @@ export let WA_NUMBER, AGENT_ID;
 
 export function setContent(remote) {
   const c = mergeContent(DEFAULT_CONTENT, remote && typeof remote === "object" ? remote : {});
+  setCityLabel(c.texts?.horarios?.cityName);
   CONTENT = c;
   SITE = c.site; TEXTS = c.texts; HERO = c.hero; ROUTES = c.routes;
   DESTINATIONS = c.destinations; GALLERY = c.gallery; BOARD_IMAGE = c.boardImage;
@@ -96,7 +98,16 @@ export function search(origin, dest) {
   return out.sort((a, b) => a.time.localeCompare(b.time));
 }
 
-export const short = (n) => ({ "San Salvador de Jujuy": "Jujuy" }[n] || n);
+export { placeLabel as short } from "./place-label.js";
+
+// En el cuadro público, el destino final se toma por salida, no del nombre global del servicio.
+export const continuesToPerico = (r, time) => r.from === "La Quiaca" && (r.stops || []).includes("San Salvador de Jujuy")
+  && /^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(String(r.passes?.[time]?.Perico ?? "").trim());
+export function publicTerminus(r, time) {
+  if (time && continuesToPerico(r, time)) return "Perico";
+  if (time && r.from === "La Quiaca" && (r.stops || []).includes("San Salvador de Jujuy")) return "San Salvador de Jujuy";
+  return r.to;
+}
 
 // ---- reservas ----
 // paradas en orden de viaje: 0 = origen del servicio

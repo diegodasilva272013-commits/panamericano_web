@@ -2,7 +2,7 @@
 // Datos públicos: dos funciones de la base (recorridos y viajes en curso). Se actualiza cada 8 segundos.
 import { SUPABASE } from "../scripts/config.js";
 import { loadContent } from "../scripts/content.js";
-import { ROUTES, JOURNEY, runsOn, short, shown, stopInfo } from "../scripts/data.js";
+import { ROUTES, JOURNEY, runsOn, short, shown, stopInfo, publicTerminus } from "../scripts/data.js";
 import { buildRoute, tripView, displayAlong, fmtClock, fmtIn, fmtAgo, shortName } from "./model.js";
 import { createScene } from "./scene.js";
 import { simulate } from "./sim.js";
@@ -42,8 +42,8 @@ const ICON = {
 // avisos de la empresa (los publica el guarda desde el coche o la administración)
 const KIND = { demora: "Demora", corte: "Corte de ruta", desvio: "Desvío", accidente: "Accidente en la ruta", averia: "Coche averiado", detenido: "Coche detenido", otro: "Aviso" };
 const noticeTitle = (n) => (n.kind === "demora" && n.delay_min ? `Demora de ${n.delay_min} min` : KIND[n.kind] || "Aviso");
-const routeLabel = (id) => { const r = (ROUTES || []).find((x) => x.id === id); return r ? `${short(r.from)} → ${short(String(r.to).replace(/\*$/, ""))}` : id; };
-const noticeFor = (n) => (!n.route ? "Todos los servicios" : [routeLabel(n.route), n.time ? `salida ${n.time}` : "todas las salidas"].join(" · "));
+const routeLabel = (id, time) => { const r = (ROUTES || []).find((x) => x.id === id); return r ? `${short(r.from)} → ${short(String(publicTerminus(r, time)).replace(/\*$/, ""))}` : id; };
+const noticeFor = (n) => (!n.route ? "Todos los servicios" : [routeLabel(n.route, n.time), n.time ? `salida ${n.time}` : "todas las salidas"].join(" · "));
 const tripDate = (v) => (Number.isFinite(v.planned) ? new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(v.planned) : "");
 // avisos que tocan a un viaje: los de todos los servicios, los de su servicio y los de esa salida
 const noticesOf = (v) => {
@@ -329,7 +329,7 @@ function paintLater(box, vs) {
   box.hidden = !top.length;
   if (!top.length) return;
   box.replaceChildren(h("h2", {}, "Próximas salidas"), h("p", { class: "hint" }, "Según el horario. Se ven en vivo cuando el coche sale."),
-    h("ul", { class: "later__list" }, ...top.map(({ t, r }) => h("li", {}, h("b", {}, t), h("span", {}, `${short(r.from)} → ${short(String(r.to).replace(/\*$/, ""))}`), r.via ? h("small", {}, r.via) : null))));
+    h("ul", { class: "later__list" }, ...top.map(({ t, r }) => h("li", {}, h("b", {}, t), h("span", {}, `${short(r.from)} → ${short(String(publicTerminus(r, t)).replace(/\*$/, ""))}`), r.via ? h("small", {}, r.via) : null))));
 }
 
 // ---------------------------------------------------------------- un viaje: la ventanilla

@@ -13,6 +13,7 @@ queda escrito en el código: sale del contenido de la web (Panel) y de las tabla
 | `supabase/respaldar-2026-12-14-antes-de-boleteria.sql` | Respaldo dentro de la base (esquema `respaldo_20261214`). Va **antes** de todo. |
 | `supabase/actualizar-2026-12-14-boleteria-operacion.sql` | La actualización. Solo agrega; no borra datos. Se puede correr dos veces. |
 | `supabase/cotejo-2026-12-14-horarios-directos.sql` | Horarios y tarifas 2026 (planilla aprobada por la empresa el 14/12): solo directos, Perico, tarifas por tramo; todo lo demás retirado. Reemplaza a `horarios-directos.sql` (no volver a correr ese). |
+| `supabase/actualizar-2026-12-15d-perico-0115.sql` | Corrige el embarque de Perico del viaje de Jujuy 02:15 a 01:15. Aplicar después del cotejo; no crea otro viaje. |
 | `supabase/actualizar-2026-12-14b-facturacion-por-ventanilla.sql` | Nombres de ventanillas para Gestión y cobros de caja protegidos. |
 | `supabase/verificar-2026-12-14-boleteria.sql` | Verificación después del pase (solo lectura): 21 chequeos, todos tienen que dar `true`. |
 | `supabase/revertir-2026-12-14-boleteria-operacion.sql` | Volver atrás (usa el respaldo). |
@@ -86,7 +87,8 @@ Las tres reglas que cambian la oferta arrancan **apagadas** y se prenden en Pane
 - **Horarios y tarifas 2026** (planilla «horarios y tarifas 2026.XLS» de la empresa, con sus tres imágenes; coinciden):
   - Ida Jujuy → La Quiaca: 00:15, 02:15, 09:30, 13:15, 15:00 y 20:10, con paradas en Tilcara, Humahuaca y Abra Pampa.
     Purmamarca y Maimará no figuran: los directos no entran.
-  - **Perico** (parada anterior al origen): sube a las 23:15 del día anterior (coche de las 00:15) y a las 00:15 (coche de las 02:15).
+  - **Edición desde la web:** Panel → Horarios de salida → servicio → Datos del servicio. En «Paradas, en orden de viaje» se agrega o mueve una localidad, y en «Horario de paso por salida» se completan las horas de cada coche. Para los coches que continúan desde La Quiaca, la hora en Perico hace que el cuadro muestre Perico de destino; con «no» finalizan en San Salvador de Jujuy. Panel → Textos → Horarios → «Nombre visible de San Salvador de Jujuy» cambia el rótulo sin renombrar la localidad en las reservas. Al terminar, «Guardar y publicar».
+  - **Perico** (parada anterior al origen): sube a las 23:15 del día anterior (coche de las 00:15) y a las **01:15** (coche de las 02:15, corrección posterior al cotejo).
     Es el mismo viaje y el mismo inventario que la salida de Jujuy. Las otras salidas no pasan por Perico.
   - Vuelta La Quiaca → Jujuy: 03:00 (no entra en Tilcara), 09:20, **13:20** (la planilla manda; la 13:15 de la web queda retirada),
     14:15 y 16:00. La 13:20, la 14:15 y la 16:00 siguen hasta Perico (18:30, 19:30, 21:30).

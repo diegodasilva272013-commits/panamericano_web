@@ -65,7 +65,7 @@ function renderSeats() {
   if (B.seatState === "error") {
     msg.className = "book__note book__note--bad"; msg.replaceChildren(document.createTextNode((B.seatErr || "No pudimos cargar los asientos.") + " "));
     const retry = Object.assign(document.createElement("button"), { type: "button", className: "link", textContent: "Reintentar", onclick: () => loadSeats() });
-    const wa = Object.assign(document.createElement("a"), { className: "link", target: "_blank", rel: "noopener", textContent: "Reservar por WhatsApp", href: `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(`Hola Panamericano, quiero reservar ${B.origin} → ${B.dest} el ${B.date}.`)}` });
+    const wa = Object.assign(document.createElement("a"), { className: "link", target: "_blank", rel: "noopener", textContent: "Reservar por WhatsApp", href: `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(`Hola Panamericano, quiero reservar ${short(B.origin)} → ${short(B.dest)} el ${B.date}.`)}` });
     msg.append(retry, " · ", wa); box.replaceChildren(); return;
   }
   const taken = takenSet(), all = floors.flatMap((f) => f.rows), cols = Math.max(0, ...all.map((r) => r.length));
@@ -207,7 +207,7 @@ async function confirm() {
   const payOnline = !!(payCfg && total); // con medios de pago activados y tarifa cargada, se paga online
   const msg = [
     `Hola Panamericano, hice la reserva ${code} por la web:`,
-    `Viaje: ${B.origin} → ${B.dest}`,
+    `Viaje: ${short(B.origin)} → ${short(B.dest)}`,
     `Fecha: ${fmtDate(B.date)} · ${o.time} h`,
     `Asientos: ${seats.join(", ")}`,
     ...people.map((p, i) => `Pasajero ${i + 1}: ${p.name}`),
@@ -247,13 +247,15 @@ async function resumePayment(code) {
   setTimeout(() => document.getElementById("reservar")?.scrollIntoView({ behavior: "smooth", block: "start" }), 500);
 }
 
-export function prefill({ origin, dest, time }) {
+export function prefill({ origin, dest, time, date }) {
   B.origin = origin; B.dest = dest; B.key = ""; B.seats = []; B.seatState = "idle";
   fillSelect($("#b-origin"), ORIGINS, origin);
   fillSelect($("#b-dest"), destinationsFor(origin), dest);
+  const dateField = $("#b-date");
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= dateField.min && (!dateField.max || date <= dateField.max)) B.date = date;
   if (!B.date || B.date < todayISO()) B.date = todayISO();
-  $("#b-date").value = B.date;
-  const list = options(), hit = time ? list.filter((o) => o.time === time && !o.past) : [];
+  dateField.value = B.date;
+  const list = options(), hit = time && (!date || date === B.date) ? list.filter((o) => o.time === time && !o.past) : [];
   if (hit.length === 1) B.key = hit[0].key;
   renderTimes(); B.step = 1; showStep();
 }
