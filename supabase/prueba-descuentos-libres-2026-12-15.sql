@@ -26,7 +26,7 @@ begin
     insert into auth.users(id, email) values (v_bol, 'prueba-' || v_tag || '@boleteria.panamericano.app'), (v_adm, 'prueba-admin-' || v_tag || '@x.invalid');
     insert into staff(user_id, username, name, boleteria, role, active) values (v_bol, 'prueba-' || v_tag, 'Boletero de prueba', v_ss, 'boleteria', true);
     insert into admins(user_id, email) values (v_adm, 'prueba-admin-' || v_tag || '@x.invalid');
-    insert into bol_window_users(window_id, user_id) values (v_win, v_bol);
+    insert into bol_window_users(window_id, user_id) values (v_win, v_bol) on conflict do nothing;   -- puede asignarse solo al crear el vendedor
     select array_agg(x) into v_free from (
       select s from jsonb_array_elements_text(public.bol_seatmap(v_route, v_date, v_time) -> 'seats') s
        where not exists (select 1 from reservations r where r.route_id = v_route and r.trip_date = v_date and r.trip_time = v_time and r.seat = s and r.status <> 'cancelada')
