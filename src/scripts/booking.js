@@ -65,7 +65,7 @@ function renderSeats() {
   if (B.seatState === "error") {
     msg.className = "book__note book__note--bad"; msg.replaceChildren(document.createTextNode((B.seatErr || "No pudimos cargar los asientos.") + " "));
     const retry = Object.assign(document.createElement("button"), { type: "button", className: "link", textContent: "Reintentar", onclick: () => loadSeats() });
-    const wa = Object.assign(document.createElement("a"), { className: "link", target: "_blank", rel: "noopener", textContent: "Reservar por WhatsApp", href: `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(`Hola Panamericano, quiero reservar ${B.origin} → ${B.dest} el ${B.date}.`)}` });
+    const wa = Object.assign(document.createElement("a"), { className: "link", target: "_blank", rel: "noopener", textContent: "Reservar por WhatsApp", href: `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(`Hola Panamericano, quiero reservar ${short(B.origin)} → ${short(B.dest)} el ${B.date}.`)}` });
     msg.append(retry, " · ", wa); box.replaceChildren(); return;
   }
   const taken = takenSet(), all = floors.flatMap((f) => f.rows), cols = Math.max(0, ...all.map((r) => r.length));
@@ -207,7 +207,7 @@ async function confirm() {
   const payOnline = !!(payCfg && total); // con medios de pago activados y tarifa cargada, se paga online
   const msg = [
     `Hola Panamericano, hice la reserva ${code} por la web:`,
-    `Viaje: ${B.origin} → ${B.dest}`,
+    `Viaje: ${short(B.origin)} → ${short(B.dest)}`,
     `Fecha: ${fmtDate(B.date)} · ${o.time} h`,
     `Asientos: ${seats.join(", ")}`,
     ...people.map((p, i) => `Pasajero ${i + 1}: ${p.name}`),

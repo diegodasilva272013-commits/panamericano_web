@@ -1,6 +1,8 @@
 import { SUPABASE } from "./config.js";
 import { setContent, TEXTS, SITE, HERO } from "./data.js";
 
+import { cityCopy } from "./place-label.js";
+
 const KEY = "pm-content-v1";
 
 // Carga el contenido editable: primero lo último conocido (para arrancar ya), después lo trae de la base.
@@ -26,7 +28,7 @@ const get = (o, path) => path.split(".").reduce((a, k) => (a == null ? a : a[k])
 export function applyTexts() {
   document.querySelectorAll("[data-t]").forEach((el) => {
     const v = get(TEXTS, el.dataset.t);
-    if (typeof v === "string") el.textContent = v;
+    if (typeof v === "string") el.textContent = el.dataset.t === "viaje.cta" ? cityCopy(v) : v;
   });
   const facts = document.querySelector(".facts");
   if (facts && Array.isArray(TEXTS.facts) && TEXTS.facts.length) {
@@ -34,7 +36,7 @@ export function applyTexts() {
   }
   document.querySelectorAll("[data-site]").forEach((el) => {
     const v = SITE[el.dataset.site];
-    if (typeof v === "string") el.textContent = v;
+    if (typeof v === "string") el.textContent = el.dataset.site === "address" ? cityCopy(v) : v;
   });
   document.querySelectorAll("a[data-site-tel]").forEach((a) => { if (SITE.phoneTel) a.href = `tel:${SITE.phoneTel}`; });
   if (SITE.title) document.title = SITE.title;

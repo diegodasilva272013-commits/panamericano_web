@@ -1,4 +1,5 @@
 import Lenis from "lenis";
+import { cityCopy } from "./place-label.js";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ORIGINS, destinationsFor, short, DESTINATIONS, BOLETERIAS, FAQ, SERVICES, GALLERY, BOARD_IMAGE, esc } from "./data.js";
@@ -109,15 +110,15 @@ const goTo = (sel) => lenis ? lenis.scrollTo(sel, { offset: -40, duration: 1.4 }
 
 function renderStatic() {
   $("#gallery").innerHTML = GALLERY.map((g) =>
-    `<li class="gallery__item"><img class="gallery__image" fetchpriority="low" decoding="async" data-src="${esc(g.src)}" alt="${esc(g.caption)}" style="${g.zoom ? "object-position:100% 50%;transform:scale(1.5)" : ""}" /><span class="gallery__cap">${esc(g.caption)}</span></li>`).join("");
+    `<li class="gallery__item"><img class="gallery__image" fetchpriority="low" decoding="async" data-src="${esc(g.src)}" alt="${esc(short(g.caption))}" style="${g.zoom ? "object-position:100% 50%;transform:scale(1.5)" : ""}" /><span class="gallery__cap">${esc(short(g.caption))}</span></li>`).join("");
 
   $("#rail").innerHTML = DESTINATIONS.map((d) => `
     <article class="card">
-      <img src="${esc(d.image || `/img/${d.img}.avif`)}" alt="${esc(d.name)}" draggable="false" loading="lazy" decoding="async" />
+      <img src="${esc(d.image || `/img/${d.img}.avif`)}" alt="${esc(short(d.name))}" draggable="false" loading="lazy" decoding="async" />
       <div class="card__body">
         <span class="card__tag">${esc(d.tag)}</span>
         <h3>${esc(short(d.name))}</h3>
-        <p>${esc(d.text)}</p>
+        <p>${esc(cityCopy(d.text))}</p>
         <button type="button" data-goto="${esc(d.name)}">Ver horarios</button>
       </div>
     </article>`).join("");
@@ -128,7 +129,7 @@ function renderStatic() {
   $("#specs").innerHTML = SERVICES.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("");
   $("#faq").innerHTML = FAQ.map(([q, ans]) => `<details><summary>${esc(q)}</summary><div class="ans"><p>${esc(ans)}</p></div></details>`).join("");
   $("#boleterias").innerHTML = BOLETERIAS.map((b) =>
-    `<li><div><b>${esc(b.name)}</b>${b.sub ? `<small>${esc(b.sub)}</small>` : ""}</div><a href="tel:+54${b.tel.replace(/\D/g, "")}">${esc(b.tel)}</a></li>`).join("");
+    `<li><div><b>${esc(short(b.name))}</b>${b.sub ? `<small>${esc(b.sub)}</small>` : ""}</div><a href="tel:+54${b.tel.replace(/\D/g, "")}">${esc(b.tel)}</a></li>`).join("");
 }
 
 /* ---------- Buscador de portada ---------- */

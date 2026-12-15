@@ -1,11 +1,11 @@
 // Verificación pública de un boleto (lo abre el QR impreso). La base confirma que el código existe, que su firma
 // coincide con los datos del boleto y que no fue anulado. Solo muestra iniciales y los últimos números del DNI.
+import { placeLabel as short } from "../scripts/place-label.js";
 import { SUPABASE } from "../scripts/config.js";
 
 const $ = (s) => document.querySelector(s);
 const input = $("#c"), out = $("#out");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const short = (n) => ({ "San Salvador de Jujuy": "Jujuy" }[n] || n);
 const fDate = (iso) => new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).format(new Date(String(iso).slice(0, 10) + "T12:00:00Z"));
 const REASON = { no_existe: "Este código no corresponde a ningún boleto emitido.", firma: "Los datos de este boleto no coinciden con los registrados: puede estar adulterado.", anulado: "Este boleto fue anulado.", formato: "Revisá el código: son 12 letras y números (ABCD-EFGH-JKMN)." };
 

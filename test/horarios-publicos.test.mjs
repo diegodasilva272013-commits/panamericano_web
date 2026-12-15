@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { DEFAULT_CONTENT } from "../src/content/defaults.js";
-import { setContent } from "../src/scripts/data.js";
+import { short, setContent } from "../src/scripts/data.js";
+import { cityCopy } from "../src/scripts/place-label.js";
 import { initSchedule, publicDepartures, setRoute } from "../src/scripts/schedule.js";
 
 const plan = JSON.parse(readFileSync(new URL("../supabase/cotejo-2026-12-14-horarios-directos.sql", import.meta.url), "utf8").split("$json$")[1]);
@@ -103,4 +104,41 @@ test("la corrección SQL solo cambia Perico del viaje 02:15 y se puede repetir",
     await db.exec("rollback");
     assert.deepEqual((await db.query("select data from public.site_content where id = 'main'")).rows[0].data, different);
   } finally { await db.close(); }
+});
+
+test("La Quiaca anuncia destino final por salida y S.S. DE JUJUY como escala o cabecera", () => {
+  frozen = "2026-12-15T14:08:00Z";
+  seed();
+  setRoute("La Quiaca", "Perico");
+  const html = nodes.get("#board-rows").innerHTML;
+  for (const time of ["13:20", "14:15", "16:00"]) {
+    const row = html.split("</li>").find((li) => li.includes(`data-book="${time}"`));
+    assert.match(row, /data-dest="Perico"/);
+    assert.match(row, /<b>Perico<\/b>/);
+    assert.match(row, /S\.S\. DE JUJUY/);
+  }
+  for (const time of ["03:00", "09:20"]) {
+    const row = html.split("</li>").find((li) => li.includes(`data-book="${time}"`));
+    assert.match(row, /<b>S\.S\. DE JUJUY<\/b>/);
+    assert.doesNotMatch(row, /Perico/);
+  }
+  const grid = nodes.get("#s-grid").innerHTML;
+  assert.deepEqual([...grid.matchAll(/data-book="([^"]+)"/g)].map((m) => m[1]), ["13:20", "14:15", "16:00"]);
+  assert.match(nodes.get("#s-dests").innerHTML, /data-d="San Salvador de Jujuy">S\.S\. DE JUJUY</);
+});
+test("un paso publicado hasta Perico informa sin abrir reservas si no es un destino configurado", () => {
+  seed(corrected.map((r) => r.id === "lq-jj" ? { ...r, stops: r.stops.filter((s) => s !== "Perico") } : r));
+  setRoute("La Quiaca", "Perico");
+  const grid = nodes.get("#s-grid").innerHTML;
+  assert.match(grid, /13:20/);
+  assert.match(grid, /Consultar en boletería/);
+  assert.doesNotMatch(grid, /data-book/);
+});
+test("la abreviatura solo afecta los nombres y textos de ciudad", () => {
+  assert.equal(short("Jujuy"), "S.S. DE JUJUY");
+  assert.equal(short("San Salvador de Jujuy"), "S.S. DE JUJUY");
+  assert.equal(short("Terminal Jujuy"), "S.S. DE JUJUY");
+  assert.equal(short("Panamericano de Jujuy S.A."), "Panamericano de Jujuy S.A.");
+  assert.equal(cityCopy("Transporte de pasajeros en Jujuy."), "Transporte de pasajeros en Jujuy.");
+  assert.equal(cityCopy("Reservar Jujuy → La Quiaca"), "Reservar S.S. DE JUJUY → La Quiaca");
 });

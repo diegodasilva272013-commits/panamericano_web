@@ -96,7 +96,16 @@ export function search(origin, dest) {
   return out.sort((a, b) => a.time.localeCompare(b.time));
 }
 
-export const short = (n) => ({ "San Salvador de Jujuy": "Jujuy" }[n] || n);
+export { placeLabel as short } from "./place-label.js";
+
+// En el cuadro público, el destino final se toma por salida, no del nombre global del servicio.
+export const continuesToPerico = (r, time) => r.from === "La Quiaca" && (r.stops || []).includes("San Salvador de Jujuy")
+  && /^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(String(r.passes?.[time]?.Perico ?? "").trim());
+export function publicTerminus(r, time) {
+  if (time && continuesToPerico(r, time)) return "Perico";
+  if (time && r.from === "La Quiaca" && (r.stops || []).includes("San Salvador de Jujuy")) return "San Salvador de Jujuy";
+  return r.to;
+}
 
 // ---- reservas ----
 // paradas en orden de viaje: 0 = origen del servicio

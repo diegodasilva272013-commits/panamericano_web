@@ -1,6 +1,6 @@
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { JOURNEY } from "./data.js";
+import { JOURNEY, esc, short } from "./data.js";
 
 const $ = (s) => document.querySelector(s);
 const ALT_MIN = 600, ALT_MAX = 3900, KM_MAX = 290;
@@ -63,7 +63,7 @@ export function initJourney(reduce) {
 
     // paradas
     const baseY = H - 66;
-    labels.innerHTML = JOURNEY.map((s, i) => { const ty = baseY + (i % 3) * 19 - pts[i].y; return `<li style="left:${pts[i].x}px;top:${pts[i].y}px" data-i="${i}"><i></i><u style="height:${Math.max(0, ty)}px"></u><span style="top:${ty}px">${s.short}</span></li>`; }).join("");
+    labels.innerHTML = JOURNEY.map((s, i) => { const ty = baseY + (i % 3) * 19 - pts[i].y; return `<li style="left:${pts[i].x}px;top:${pts[i].y}px" data-i="${i}"><i></i><u style="height:${Math.max(0, ty)}px"></u><span style="top:${ty}px">${esc(short(s.short))}</span></li>`; }).join("");
     dots = [...labels.children];
     active = -1;
     render();
@@ -84,7 +84,7 @@ export function initJourney(reduce) {
     dots.forEach((el, i) => { el.classList.toggle("is-passed", pts[i].x <= a.x + 1); el.classList.toggle("is-on", i === idx); });
     if (idx !== active) {
       active = idx;
-      stopEl.textContent = JOURNEY[idx].name; noteEl.textContent = JOURNEY[idx].note;
+      stopEl.textContent = short(JOURNEY[idx].name); noteEl.textContent = JOURNEY[idx].note;
       if (!reduce) gsap.fromTo([stopEl, noteEl], { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: "power3.out", stagger: 0.06, overwrite: true });
     }
     const p = st.p;

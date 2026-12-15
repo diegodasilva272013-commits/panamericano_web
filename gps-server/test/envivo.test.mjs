@@ -24,7 +24,7 @@ const iso = (t) => new Date(t).toISOString();
 
 test("la ruta toma el nombre de la web, proyecta las paradas y arma el perfil con los pueblos de la Ruta 9", () => {
   const r = buildRoute(RAW, CONTENT);
-  assert.equal(r.name, "Jujuy → La Quiaca");
+  assert.equal(r.name, "S.S. DE JUJUY → La Quiaca");
   assert.deepEqual(r.stops.map((s) => Math.round(s.along / 1000)), [0, Math.round(L / 2000), Math.round(L / 1000)]);
   assert.ok(r.profile.known);
   assert.equal(Math.round(r.profile.alt(0)), 1260);
@@ -82,7 +82,7 @@ test("sin señal hace más de 10 minutos: se avisa y los horarios salen del prog
 test("viaje programado: muestra la salida y el horario de cada parada", () => {
   const r = buildRoute(RAW, CONTENT), planned = NOW + 60 * 60_000;
   const v = tripView(r, { id: "t", status: "programado", trip_time: "13:00", planned_at: iso(planned), stops: [] }, NOW);
-  assert.equal(v.where, "Sale a las 13:00 de Jujuy");
+  assert.equal(v.where, "Sale a las 13:00 de S.S. DE JUJUY");
   assert.equal(v.etas.get(2).at, planned + 50 * 60_000);
 });
 
@@ -124,7 +124,7 @@ test("simulación: con el horario real, los coches en viaje están sobre su ruta
   assert.deepEqual(rs.map((r) => r.route_id), ["jj-lq@06:00", "jj-lq@09:00"], "una ruta por salida; solo la Ruta 9 (Iruya no está en la troncal)");
   const running = live.trips.filter((t) => t.status === "en_curso"), soon = live.trips.filter((t) => t.status === "programado");
   const r = buildRoute(rs.find((x) => x.route_id === running[0].route_id), CONTENT);
-  assert.equal(r.name, "Jujuy → La Quiaca", "el nombre sale del servicio aunque la ruta sea por salida");
+  assert.equal(r.name, "S.S. DE JUJUY → La Quiaca", "el nombre sale del servicio aunque la ruta sea por salida");
   assert.equal(running.length, 1); assert.equal(soon.length, 1, "la de las 09:00 sale en menos de 3 h");
   const v = tripView(r, running[0], now);
   assert.equal(v.freshness, "live");

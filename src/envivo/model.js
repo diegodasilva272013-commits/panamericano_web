@@ -1,5 +1,6 @@
 // "En vivo" para pasajeros: cálculos puros (sin pantalla) para poder probarlos.
 // Dónde va el coche sobre su ruta, qué paradas ya hizo, cuánto falta a cada una y la altura del camino.
+import { placeLabel } from "../scripts/place-label.js";
 import { cumulative, project, distance } from "../../gps-server/geo.js";
 
 export const STALE_MS = 3 * 60_000; // más de 3 minutos sin datos: las estimaciones pasan a "aprox."
@@ -11,7 +12,7 @@ const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toL
 const ALIAS = { "san salvador de jujuy": "jujuy" };
 const key = (s) => { const n = norm(s); return ALIAS[n] || n; };
 export const sameStop = (a, b) => key(a) === key(b);
-export const shortName = (s) => ({ "San Salvador de Jujuy": "Jujuy", "Terminal Jujuy": "Jujuy" }[s] || s);
+export const shortName = placeLabel;
 
 // Ruta lista para dibujar: distancias acumuladas, paradas proyectadas sobre el trazado y el perfil de altura.
 // `content` es el contenido de la web (para el nombre del servicio y la altura de los pueblos de la Ruta 9).

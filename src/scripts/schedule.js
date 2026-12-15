@@ -1,4 +1,6 @@
-import { ROUTES, ORIGINS, BOOKING, short, TZ, esc, shown, serves, sellsTo, runsOn, periEnds } from "./data.js";
+import { ROUTES, ORIGINS, BOOKING, short, TZ, esc, shown, serves, sellsTo, runsOn, periEnds, continuesToPerico, publicTerminus } from "./data.js";
+
+import { cityCopy } from "./place-label.js";
 
 const $ = (s) => document.querySelector(s);
 const localClock = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -45,15 +47,21 @@ export function publicDepartures(origin) {
           prev = minute;
         }
       }
-      const stopsAhead = places.slice(from + 1).filter((stop) => serves(r, baseTime, stop));
+      const continuation = continuesToPerico(r, baseTime);
+      const laQuiacaReturn = r.from === "La Quiaca" && stops.includes("San Salvador de Jujuy");
+      const stopsAhead = places.slice(from + 1).filter((stop) =>
+        serves(r, baseTime, stop) && !(stop === "Perico" && laQuiacaReturn && !continuation));
+      // Datos anteriores guardaban Perico solo como hora de paso, no en la lista reservable.
+      if (continuation && origin !== "Perico" && !stopsAhead.includes("Perico")) stopsAhead.push("Perico");
       const destinations = stopsAhead.filter((stop) => {
-        if (from === start) return stops.includes(stop) && sellsTo(r, stop);
+        if (from === start) return (stop === "Perico" && continuation) || (stop === "San Salvador de Jujuy" && laQuiacaReturn) || (stops.includes(stop) && sellsTo(r, stop));
         if (!BOOKING?.directOnly) return true;
         const fare = Number(r.pairFares?.[origin]?.[stop]);
         return Number.isFinite(fare) && fare > 0;
       });
-      return destinations.length ? [{ time, offset, destinations, days: r.days?.[baseTime], service: r.service, note: r.note,
-        bookable: from === start, via: r.via, to: r.to, stopsAhead, peri: from === start ? periEnds(r, baseTime) : null }] : [];
+      const bookableDestinations = from === start ? destinations.filter((stop) => stops.includes(stop) && sellsTo(r, stop)) : [];
+      return destinations.length ? [{ time, offset, destinations, bookableDestinations, days: r.days?.[baseTime], service: r.service, note: r.note,
+        bookable: from === start, via: r.via, to: publicTerminus(r, baseTime), stopsAhead, continuation, peri: from === start ? periEnds(r, baseTime) : null }] : [];
     });
   });
 }
@@ -93,9 +101,11 @@ function renderBoard(animate) {
       const delta = toMin(row.time) - min + ahead * 1440;
       if (delta < 0) continue;
       const dest = row.destinations.at(-1);
-      const to = row.bookable && !BOOKING?.directOnly ? row.to : short(dest);
-      const via = row.bookable && !BOOKING?.directOnly ? row.via : row.stopsAhead.slice(0, row.stopsAhead.indexOf(dest)).map(short).join(" · ");
-      rows.push({ ...row, boardingDate, delta, ahead, dest, to, via });
+      const to = short(row.bookable && !BOOKING?.directOnly ? row.to : dest);
+      const via = row.bookable && !BOOKING?.directOnly && !row.continuation
+        ? String(row.via ?? "").split(" · ").map(short).join(" · ")
+        : row.stopsAhead.slice(0, row.stopsAhead.indexOf(dest)).map(short).join(" · ");
+      rows.push({ ...row, bookable: row.bookableDestinations.includes(dest), boardingDate, delta, ahead, dest, to, via });
     }
   }
   const list = rows.slice(0, 6);
@@ -119,7 +129,7 @@ function renderBoard(animate) {
 
   $("#board-note").textContent = [
     list.some((x) => x.to.endsWith("*")) ? "* Algunas salidas continúan hasta La Quiaca: confirmalo en boletería." : "",
-    list.some((x) => !x.bookable) ? "Para subir en paradas intermedias o en Perico, consultá en boletería." : "",
+    list.some((x) => !x.bookable) ? "Para los tramos sin reserva online, consultá en boletería." : "",
     "Los horarios pueden variar en feriados y Carnaval.",
   ].filter(Boolean).join(" ");
 }
@@ -128,7 +138,7 @@ function renderBoard(animate) {
 function renderPicker() {
   const { origin, dest } = state;
   $("#s-origins").innerHTML = scheduleOrigins().map((o) => `<button type="button" aria-pressed="${o === origin}" data-o="${esc(o)}">${esc(short(o))}</button>`).join("");
-  $("#s-dests").innerHTML = scheduleDestinations(origin).map((d) => `<button type="button" aria-pressed="${d === dest}" data-d="${esc(d)}">${esc(d)}</button>`).join("");
+  $("#s-dests").innerHTML = scheduleDestinations(origin).map((d) => `<button type="button" aria-pressed="${d === dest}" data-d="${esc(d)}">${esc(short(d))}</button>`).join("");
 
   const { date, min: now } = parts();
   const list = publicDepartures(origin)
@@ -137,14 +147,15 @@ function renderPicker() {
   const next = list.find((x) => toMin(x.time) >= now);
   $("#s-grid").innerHTML = list.map((x) => {
     const classes = `slot${toMin(x.time) < now ? " is-past" : ""}${x === next ? " is-next" : ""}`;
-    const inside = `<b>${x.time}</b><small>${esc(slotLabel(x))}</small>`;
-    return x.bookable
+    const bookable = x.bookableDestinations.includes(dest);
+    const inside = `<b>${x.time}</b><small>${esc(slotLabel({ ...x, bookable }))}</small>`;
+    return bookable
       ? `<button type="button" class="${classes}" data-book="${x.time}" data-date="${date}" aria-label="Reservar salida de las ${x.time}">${inside}</button>`
       : `<div class="${classes}">${inside}</div>`;
   }).join("") || `<p class="empty">No hay servicios cargados para hoy en este tramo.</p>`;
-  $("#s-count").textContent = list.length ? `${short(origin)} → ${dest} · ${list.length} ${list.length === 1 ? "salida hoy" : "salidas hoy"}` : "";
+  $("#s-count").textContent = list.length ? `${short(origin)} → ${short(dest)} · ${list.length} ${list.length === 1 ? "salida hoy" : "salidas hoy"}` : "";
   const notes = [...new Set(list.map((x) => x.note))];
-  $("#s-note").textContent = notes.join(" ");
+  $("#s-note").textContent = cityCopy(notes.join(" "));
 }
 
 function render(animate = false) { renderPicker(); renderBoard(animate); }
