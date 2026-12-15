@@ -450,6 +450,7 @@ function routesSection({ draft, dirty: baseDirty, rerender }) {
       h("button", { type: "button", class: "btn btn--ghost", onclick: () => shiftAll(-1) }, "Adelantar"), h("button", { type: "button", class: "btn btn--ghost", onclick: () => shiftAll(1) }, "Atrasar")));
   const stopsDl = h("datalist", { id: "stops-dl" }, placeList(draft).map((p) => h("option", { value: p })));
   return h("div", { class: "stack" }, dl, stopsDl,
+    h("p", { class: "hint" }, "Si el coche ya está cargado, no dupliques el servicio: completá la localidad en «Horario de paso por salida», dentro de «Datos del servicio». Perico antes de Jujuy se carga en el mismo viaje. Si es un coche que realmente nace en otro origen, usá «Agregar servicio» y completá «Sale desde». Los horarios visibles respetan «En la web», los servicios retirados y la regla de directos."),
     groupAside("Tus servicios", `${routes.length} servicios, ${routes.reduce((n, r) => n + (r.times?.length || 0), 0)} salidas por día. Buscá el servicio y tocá una hora para cambiarla.`, board.el, h("div", { class: "svc__tools" }, filter, bulk), list));
 }
 

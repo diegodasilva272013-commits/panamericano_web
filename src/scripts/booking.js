@@ -247,13 +247,15 @@ async function resumePayment(code) {
   setTimeout(() => document.getElementById("reservar")?.scrollIntoView({ behavior: "smooth", block: "start" }), 500);
 }
 
-export function prefill({ origin, dest, time }) {
+export function prefill({ origin, dest, time, date }) {
   B.origin = origin; B.dest = dest; B.key = ""; B.seats = []; B.seatState = "idle";
   fillSelect($("#b-origin"), ORIGINS, origin);
   fillSelect($("#b-dest"), destinationsFor(origin), dest);
+  const dateField = $("#b-date");
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= dateField.min && (!dateField.max || date <= dateField.max)) B.date = date;
   if (!B.date || B.date < todayISO()) B.date = todayISO();
-  $("#b-date").value = B.date;
-  const list = options(), hit = time ? list.filter((o) => o.time === time && !o.past) : [];
+  dateField.value = B.date;
+  const list = options(), hit = time && (!date || date === B.date) ? list.filter((o) => o.time === time && !o.past) : [];
   if (hit.length === 1) B.key = hit[0].key;
   renderTimes(); B.step = 1; showStep();
 }
