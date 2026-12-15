@@ -1,4 +1,4 @@
-import { configured, getSession, signIn, signOut, accessMe, loadAll } from "./api.js";
+import { configured, getSession, signIn, signOut, accessMe, loadAll, sb } from "./api.js";
 import { h, icon, toast, confirmBox, plainErr } from "../admin/ui.js";
 import { bookings, todayJ, pending, orphanPayments, addDays, money } from "./model.js";
 import { routeName } from "./trips.js";
@@ -34,7 +34,7 @@ const VIEWS = [
   { id: "cupos", label: "Cupos externos", icon: "reservas", group: "Boletería", render: cupos, perm: ["boleteria.cupos"] },
   { id: "ventanillas", label: "Ventanillas", icon: "users", group: "Boletería", render: ventanillas, perm: ["usuarios.ver", "boleteria.ventas"] },
   { id: "cajas", label: "Cajas", icon: "coin", group: "Boletería", render: cajas, perm: ["boleteria.ventas"] },
-  { id: "descuentos", label: "Descuentos", icon: "receipt", group: "Boletería", render: descuentos, perm: ["boleteria.descuentos", "boleteria.ventas"] },
+  { id: "descuentos", label: "Descuentos", icon: "receipt", group: "Boletería", render: descuentos, badge: "descuentos", perm: ["boleteria.descuentos", "boleteria.ventas"] },
   { id: "contingencia", label: "Venta sin internet", icon: "alert", group: "Boletería", render: contingencia, perm: ["boleteria.contingencia"] },
   { id: "coches", label: "Coches y diagramación", icon: "bus", group: "Operación", render: coches, perm: ["servicios.coches", "servicios.diagrama"] },
   { id: "mapa", label: "Mapa en vivo", icon: "mapa", group: "Flota", render: mapa, perm: ["flota.ver"] },
@@ -109,11 +109,12 @@ function loginScreen(error) {
 const messageScreen = (title, text, ...btns) => app.replaceChildren(entry([h("h1", {}, title), h("p", { class: "lead" }, text), ...btns]));
 const retry = () => h("button", { class: "btn btn--primary", type: "button", onclick: () => boot() }, "Reintentar");
 
+let discPending = [], discTimer = null;   // descuentos esperando autorización (ver watchDiscounts)
 /* ---------- armazón ---------- */
 function badges() {
   if (!navEl) return;
-  const n = { pendientes: BK.filter((b) => b.status === "pendiente" && b.date >= todayJ()).length, porcobrar: pending(BK).length, alertas: openAlerts().length };
-  views().forEach((v) => { const b = navEl.querySelector(`[data-id="${v.id}"] .nav__n`); if (!b) return; const c = n[v.badge] || 0; b.textContent = c > 99 ? "99+" : String(c); b.hidden = !c; b.title = v.badge === "pendientes" ? "Reservas por confirmar" : v.badge === "alertas" ? "Alertas de la flota sin atender" : "Reservas con saldo por cobrar"; });
+  const n = { pendientes: BK.filter((b) => b.status === "pendiente" && b.date >= todayJ()).length, porcobrar: pending(BK).length, alertas: openAlerts().length, descuentos: discPending.length };
+  views().forEach((v) => { const b = navEl.querySelector(`[data-id="${v.id}"] .nav__n`); if (!b) return; const c = n[v.badge] || 0; b.textContent = c > 99 ? "99+" : String(c); b.hidden = !c; b.title = v.badge === "pendientes" ? "Reservas por confirmar" : v.badge === "alertas" ? "Alertas de la flota sin atender" : v.badge === "descuentos" ? "Descuentos esperando autorización" : "Reservas con saldo por cobrar"; });
 }
 const stamp = () => { if (stampEl) stampEl.textContent = "Actualizado " + new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Argentina/Jujuy" }).format(loadedAt); };
 
@@ -187,6 +188,25 @@ export async function boot() {
   route();
   clearInterval(timer); timer = setInterval(autoRefresh, 30000);
   if (me.can("flota.ver")) watchFleetBadge();
+  if (me.can("boleteria.descuentos")) watchDiscounts();
+}
+
+// Pedidos de descuento de las ventanillas: insignia en el menú y aviso en pantalla cuando llega uno nuevo, esté donde esté.
+function watchDiscounts() {
+  clearInterval(discTimer);
+  let first = true;
+  const refresh = async () => {
+    try {
+      const { data, error } = await sb.rpc("bol_discount_list", { p_status: "pendiente" });
+      if (error) throw error;
+      const known = new Set(discPending.map((d) => d.id));
+      discPending = data || [];
+      if (!first) discPending.filter((d) => !known.has(d.id)).forEach((d) =>
+        toast(`${d.window} pide descuento: ${d.pax} ${d.pax === 1 ? "pasaje" : "pasajes"}${d.requested_price != null ? ` a ${money(d.requested_price)} c/u` : ""}. Aprobalo en Descuentos.`, "ok", 15000));
+      first = false; badges();
+    } catch { /* descuentos sin activar o sin conexión */ }
+  };
+  refresh(); discTimer = setInterval(() => { if (!document.hidden && user) refresh(); }, 10000);
 }
 
 // La insignia de alertas del menú: se carga en segundo plano y se actualiza sola. Si la flota todavía no está activada en la base, no aparece y no molesta.

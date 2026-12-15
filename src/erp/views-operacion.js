@@ -130,19 +130,16 @@ export function descuentos(ctx) {
           { h: "Venta", c: (d) => h("span", {}, `${d.pax} ${d.pax === 1 ? "pasaje" : "pasajes"} · ${d.from} → ${d.to}${d.requested_price != null ? ` · pide ${money(d.requested_price)} c/u` : ""}`, h("small", { class: "sub block" }, `${fmtDay(String(d.date).slice(0, 10))} ${d.time} · ${d.reason}`)) },
           { h: "Total", num: true, c: (d) => money(d.original_total) }, { h: "Descuento", num: true, c: (d) => (d.discount_amount != null ? "−" + money(d.discount_amount) : "—") },
           { h: "Estado", c: (d) => chip(...ST[d.status]) }] }),
-        h("p", { class: "hint" }, "El código se ve una sola vez, al aprobar: pasáselo a la ventanilla. En la base queda solo su huella y en el historial, la referencia. Si se pierde, generá otro (el anterior deja de servir)."));
+        h("p", { class: "hint" }, "Al aprobar, a la ventanilla le llega el aviso en su pantalla y cobra: no hay códigos para pasar. La autorización sirve una sola vez, en esa caja y para esos asientos, y vence. Si la revocás, deja de servir."));
     } catch (e) { failed(out, e); }
   }
-  const showCode = (code, d) => confirmBox(h("div", { class: "vstack" }, h("h3", {}, `Código para ${d.window}`), h("p", { class: "codebig mono" }, code),
-    h("p", {}, `${d.ref} · ${d.pax} ${d.pax === 1 ? "pasaje" : "pasajes"} · cobra ${money(d.final_total)} (−${money(d.discount_amount)}) · vence ${hm(d.expires_at)}`), h("p", { class: "hint" }, "Anotalo o copialo ahora: no se vuelve a mostrar.")),
-    "Ya lo pasé", false);
   function detail(d) {
     // por defecto se aprueba el precio por pasaje que pidió la ventanilla; el administrador lo puede cambiar
     const kind = input({ label: "Tipo", value: "precio", options: [["precio", "Precio por pasaje"], ["porcentaje", "Porcentaje"], ["monto", "Monto fijo (total de la venta)"]] });
     const val = input({ label: "Valor", inputmode: "decimal", value: d.requested_price != null ? String(Number(d.requested_price)).replace(".", ",") : "", placeholder: "Ej.: 18000 ($ por pasaje), 10 (%) o 5000 ($)" });
-    const mins = input({ label: "Vigencia del código (minutos)", type: "number", value: "60", min: "5", step: "5" });
+    const mins = input({ label: "Vigencia de la autorización (minutos)", type: "number", value: "60", min: "5", step: "5" });
     const note = input({ label: "Nota (opcional)", max: 300 });
-    const act = async (fn, args, msg) => { try { const r = await rpc(fn, args); dr.close(); toast(msg, "ok"); if (r?.code) await showCode(r.code, r.request); load(); } catch (e) { toast(why(e), "err", 8000); } };
+    const act = async (fn, args, msg) => { try { const r = await rpc(fn, args); dr.close(); toast(msg, "ok", 8000); load(); } catch (e) { toast(why(e), "err", 8000); } };
     const body = h("div", { class: "vstack" },
       h("p", {}, h("strong", {}, `${d.pax} pasajes · ${d.from} → ${d.to}`), ` · ${fmtDay(String(d.date).slice(0, 10))} ${d.time} · asientos ${d.seats.join(", ")}`),
       h("p", {}, `Pidió ${d.requested_by} (${d.window}) · motivo: ${d.reason} · tarifa ${money(d.fare)} × ${d.pax} = ${money(d.original_total)}`),
@@ -154,15 +151,14 @@ export function descuentos(ctx) {
       table({ label: "Historial", rows: d.events || [], cols: [{ h: "Cuándo", c: (e) => stamp(e.at) }, { h: "Qué", c: (e) => e.action.replace("_", " ") }, { h: "Quién", c: (e) => e.by || "—" }, { h: "Detalle", c: (e) => [e.detail?.requested_price != null && e.action === "solicitud" ? `pide ${money(e.detail.requested_price)} c/u` : "", e.action === "aprobacion" && e.detail?.final_total != null ? `cobra ${money(e.detail.final_total)}` : "", e.detail?.reason || e.detail?.note || (e.detail?.sale ? "venta " + e.detail.sale : "")].filter(Boolean).join(" · ") }] }));
     const foot = [];
     if (can && d.status === "pendiente") foot.push(h("button", { type: "button", class: "btn btn--ghost", onclick: () => act("bol_discount_decide", { p_id: d.id, p_approve: false, p_note: note.get() }, "Pedido rechazado.") }, "Rechazar"),
-      h("button", { type: "button", class: "btn btn--primary", onclick: () => act("bol_discount_decide", { p_id: d.id, p_approve: true, p_kind: kind.get(), p_value: num(val.get()), p_note: note.get(), p_minutes: Math.round(+mins.get()) || 60 }, "Descuento aprobado.") }, "Aprobar y generar el código"));
-    if (can && d.status === "aprobada") foot.push(h("button", { type: "button", class: "btn btn--ghost", onclick: () => act("bol_discount_revoke", { p_id: d.id, p_note: "revocado desde Gestión" }, "Autorización revocada.") }, "Revocar"),
-      h("button", { type: "button", class: "btn btn--primary", onclick: () => act("bol_discount_reissue", { p_id: d.id }, "Código nuevo generado; el anterior ya no sirve.") }, "Generar otro código"));
+      h("button", { type: "button", class: "btn btn--primary", onclick: () => act("bol_discount_decide", { p_id: d.id, p_approve: true, p_kind: kind.get(), p_value: num(val.get()), p_note: note.get(), p_minutes: Math.round(+mins.get()) || 60 }, `Descuento aprobado: a ${d.window} le llega el aviso y ya puede cobrar.`) }, "Aprobar"));
+    if (can && d.status === "aprobada") foot.push(h("button", { type: "button", class: "btn btn--ghost", onclick: () => act("bol_discount_revoke", { p_id: d.id, p_note: "revocado desde Gestión" }, "Autorización revocada.") }, "Revocar"));
     const dr = drawer({ title: `Descuento ${d.ref}`, sub: ST[d.status][0], body, foot });
   }
   load();
   const t = setInterval(() => { if (!document.querySelector(".drawer, .modal")) load(true); }, 20000);
   ctx.cleanup(() => clearInterval(t));
-  return h("div", { class: "page" }, pageHead("Descuentos", "Las ventanillas piden descuentos para los pasajes que quieran (hasta un coche entero) y al precio que quieran; un administrador los autoriza con un código de un solo uso."), out);
+  return h("div", { class: "page" }, pageHead("Descuentos", "Las ventanillas piden descuentos para los pasajes que quieran (hasta un coche entero) y al precio que quieran; un administrador los aprueba acá y a la ventanilla le llega el aviso para cobrar."), out);
 }
 
 /* =========================================================== COCHES Y DIAGRAMACIÓN */

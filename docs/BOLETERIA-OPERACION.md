@@ -62,6 +62,13 @@ Las tres reglas que cambian la oferta arrancan **apagadas** y se prenden en Pane
   (precio por pasaje, monto o porcentaje). Sin autorización, una venta lleva hasta 20 asientos; con el descuento autorizado, los
   que se aprobaron. Base: `supabase/actualizar-2026-12-15-descuentos-libres.sql` (volver atrás: `revertir-2026-12-15-descuentos-libres.sql`;
   prueba que no deja nada: `prueba-descuentos-libres-2026-12-15.sql`).
+- **Aprobación sin pasar códigos (2026-12-15b):** el administrador aprueba en Gestión → Descuentos (le llega un aviso y la insignia del
+  menú con los pedidos esperando) y la autorización queda habilitada directamente en la caja de la ventanilla que la pidió. A la
+  ventanilla le llega el aviso «descuento aprobado» en su pantalla y el descuento se aplica solo a esa venta. No se ve ni se copia
+  ningún código: sigue siendo de un solo uso, atado a esa ventanilla, caja, salida, tramo y asientos, con vencimiento y auditoría.
+  Lo de abajo sobre el código de 16 caracteres quedó como secreto interno (solo su huella en la base). Base:
+  `supabase/actualizar-2026-12-15b-descuentos-sin-codigo.sql` (volver atrás: `revertir-2026-12-15b-descuentos-sin-codigo.sql`;
+  prueba: `prueba-descuentos-sin-codigo-2026-12-15b.sql`).
   El código es de 16 caracteres (`XXXX-XXXX-XXXX-XXXX`, alfabeto de 32 símbolos, 80 bits de azar criptográfico); la base guarda solo
   la huella, nunca el código en claro, y una huella no se repite nunca. Se muestra **una sola vez** al que aprueba. Queda atado al
   pedido, la ventanilla, la caja, el viaje y los asientos; vence (60 minutos por defecto); 5 intentos fallidos en 15 minutos bloquean;
