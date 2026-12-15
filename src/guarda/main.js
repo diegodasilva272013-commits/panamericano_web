@@ -13,7 +13,7 @@ import { SUPABASE } from "../scripts/config.js";
 import { mergeContent, stopInfo } from "../scripts/data.js";
 import { DEFAULT_CONTENT } from "../content/defaults.js";
 import { h, icon, toast, confirmBox } from "../admin/ui.js";
-import { busFor, seatList, freeIn, fareOf, ticketTimes, money, short, docPretty, stopsOf } from "../boleteria/model.js";
+import { busFor, freeIn, fareOf, ticketTimes, money, short, docPretty, stopsOf } from "../boleteria/model.js";
 import { printTickets, qrSvg, verifyUrl } from "../boleteria/ticket.js";
 import { activeTrips, currentStop, servedStops, destsFrom, passTime, byStop, sourceLabel } from "./model.js";
 
@@ -201,9 +201,13 @@ function renderSell() {
   const dests = destsFrom(t, a);
   if (!dests.length) { els.body.replaceChildren(h("div", { class: "gd-empty" }, h("strong", {}, "El coche ya está llegando al final del recorrido."))); return; }
   if (draft.to == null || !dests.some((d) => d.idx === draft.to)) { draft.to = dests.at(-1).idx; draft.seats = []; }
-  const b = draft.to, bus = busFor(t.route, S.content.buses), st = stopsOf(t.route);
+  const b = draft.to, st = stopsOf(t.route);
+  // pisos del coche de esta salida: los manda la base (coche asignado o plano general); si el celular tiene guardada una
+  // versión vieja sin mapa, el plano general del servicio
+  const mapFl = (info.map?.floors || []).filter((f) => (f.rows || []).length);
+  const floors = mapFl.length ? mapFl : [{ name: "", rows: busFor(t.route, S.content.buses)?.rows || [] }];
   const taken = takenNow();
-  const free = seatList(bus).filter((s) => freeIn(taken, s, a, b));
+  const free = floors.flatMap((f) => f.rows.flat()).filter((s) => s != null && String(s).trim() !== "").map(String).filter((s) => freeIn(taken, s, a, b));
   draft.seats = draft.seats.filter((s) => free.includes(s));
   const fare = fareOf(t.route, a, b);
   const typed = Number(String(draft.price).replace(/\./g, "").replace(",", ".")) || 0;
@@ -216,13 +220,14 @@ function renderSell() {
     return h("button", { type: "button", role: "radio", "aria-checked": String(d.idx === b), class: d.idx === b ? "is-on" : "", onclick: () => { draft.to = d.idx; draft.seats = []; renderSell(); } },
       h("strong", {}, short(d.name)), h("small", {}, [d.arrive ? d.arrive.time : "", f != null ? money(f) : "sin tarifa"].filter(Boolean).join(" · ")));
   }));
-  const plan = h("div", { class: "gd-plan", role: "group", "aria-label": "Asientos" }, h("span", { class: "gd-plan__front" }, "Frente"),
-    ...(bus?.rows || []).map((row) => h("div", { class: "gd-plan__row" }, ...row.map((s) => {
+  const coach = info.map?.status === "asignado" && info.map.coach ? `Coche ${info.map.coach} · ${info.map.capacity} asientos` : null;
+  const plan = h("div", { class: "gd-plan", role: "group", "aria-label": "Asientos" }, h("span", { class: "gd-plan__front" }, coach ? `Frente · ${coach}` : "Frente"),
+    ...floors.flatMap((f) => [floors.length > 1 && f.name ? h("span", { class: "gd-plan__front" }, f.name) : null, ...f.rows.map((row) => h("div", { class: "gd-plan__row" }, ...row.map((s) => {
       if (s == null || String(s).trim() === "") return h("span", { class: "gd-plan__gap" });
       const sx = String(s), ok = free.includes(sx), on = draft.seats.includes(sx);
       return h("button", { type: "button", class: "gd-seat" + (on ? " is-on" : "") + (ok ? "" : " is-taken"), disabled: !ok, "aria-pressed": String(on), "aria-label": `Asiento ${sx}${ok ? ", libre" : ", ocupado"}`,
         onclick: () => { draft.seats = on ? draft.seats.filter((x) => x !== sx) : [...draft.seats, sx]; renderSell(); } }, sx);
-    }))));
+    })))]));
   draft.people = draft.seats.map((s, i) => draft.people[i] || { name: "", doc: "" });
   const pax = draft.seats.length ? h("div", { class: "gd-pax" }, h("p", { class: "gd-lbl" }, "Pasajero ", h("small", {}, "(opcional)")),
     ...draft.seats.map((s, i) => h("div", { class: "gd-pax__row" }, h("span", { class: "gd-pax__seat" }, s),

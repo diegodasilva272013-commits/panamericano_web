@@ -283,6 +283,8 @@
 .book__note--bad{border-color:#ffb4b6;color:#ffb4b6}
 .book__note .link{background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
 .seats-wrap.is-off{opacity:.45;pointer-events:none}
+.seats__floor{grid-column:1/-1;font:600 12px var(--font-text);letter-spacing:.02em;color:var(--muted);text-align:center;padding:6px 0 2px}
+.seats__floor + .seats__floor{padding-top:0}
 .book__err{margin:0;padding:12px clamp(20px,4vw,56px);color:#ffb4b6;font-size:14px;font-weight:500}
 .ticket__note{margin:14px 0 0;font-size:13px;color:var(--muted);line-height:1.5}
 .chips--big button:disabled{opacity:.45;cursor:not-allowed}

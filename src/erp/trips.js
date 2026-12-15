@@ -19,12 +19,14 @@ export function tripsOn(data, bks, date) {
   const bkOf = new Map(bks.map((b) => [b.code, b]));
   return [...map.values()].map((t) => {
     const live = t.rows.filter((x) => x.status !== "cancelada");
-    const bus = busOf(content, t.route), cap = seatsOf(bus).length;
+    // capacidad: la del coche que la diagramación asignó a esa salida; sin coche asignado, la del plano general del servicio
+    const asg = data.asg?.get(`${t.routeId}|${date}|${t.time}`);
+    const bus = busOf(content, t.route), cap = asg?.capacity || seatsOf(bus).length;
     const codes = [...new Set(live.map((x) => x.code))];
     const seats = new Set(live.map((x) => x.seat)).size;
     const soldV = r2(live.reduce((a, x) => a + (+x.fare || 0), 0));
     const cobrado = r2(codes.reduce((a, c) => a + (bkOf.get(c)?.net || 0), 0));
     const cl = closed.find((c) => c.route_id === t.routeId && iso(c.trip_date) === date && (!c.trip_time || c.trip_time === t.time));
-    return { ...t, live, cap, seats, pax: live.length, bookings: codes.length, sold: soldV, cobrado, closed: cl || null, bus };
+    return { ...t, live, cap, seats, pax: live.length, bookings: codes.length, sold: soldV, cobrado, closed: cl || null, bus, coach: asg?.coach_ok ? asg.coach : null };
   }).sort((a, b) => a.time.localeCompare(b.time) || a.routeId.localeCompare(b.routeId));
 }

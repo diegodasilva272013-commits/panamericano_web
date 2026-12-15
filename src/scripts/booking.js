@@ -6,7 +6,8 @@ import { payConfig, mountPay, mountReturn } from "./pagos.js";
 const $ = (s) => document.querySelector(s);
 let payCfg = null; // medios de pago online activados (null = todavía no hay: la reserva se confirma por WhatsApp o teléfono)
 const B = { step: 0, origin: ORIGINS[0], dest: "Tilcara", date: "", pax: 1, key: "", seats: [], people: [], taken: [], seatState: "idle", busy: false };
-let layout = []; // filas del plano del coche de la salida elegida
+let floors = []; // pisos del coche de la salida elegida: [{ name, rows }] (lo manda la base: el coche asignado o el plano general)
+let coachLabel = ""; // «Coche 145 · 60 asientos» cuando la salida tiene coche asignado
 
 const todayISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const fmtDate = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" });
@@ -60,29 +61,38 @@ function renderSeats() {
   wrap.classList.toggle("is-off", B.seatState !== "ok");
   if (B.seatState === "loading") { msg.className = "book__note"; msg.textContent = "Cargando los asientos libres…"; box.replaceChildren(); return; }
   if (B.seatState === "closed") { msg.className = "book__note book__note--bad"; msg.textContent = "Esa salida está cerrada. Volvé atrás y elegí otra, o consultá en boletería."; box.replaceChildren(); return; }
+  if (B.seatState === "pending") { msg.className = "book__note book__note--bad"; msg.textContent = "Esa salida todavía no tiene el coche confirmado, así que no se pueden elegir asientos. Elegí otro horario o consultá en boletería."; box.replaceChildren(); return; }
   if (B.seatState === "error") {
     msg.className = "book__note book__note--bad"; msg.replaceChildren(document.createTextNode((B.seatErr || "No pudimos cargar los asientos.") + " "));
     const retry = Object.assign(document.createElement("button"), { type: "button", className: "link", textContent: "Reintentar", onclick: () => loadSeats() });
     const wa = Object.assign(document.createElement("a"), { className: "link", target: "_blank", rel: "noopener", textContent: "Reservar por WhatsApp", href: `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(`Hola Panamericano, quiero reservar ${B.origin} → ${B.dest} el ${B.date}.`)}` });
     msg.append(retry, " · ", wa); box.replaceChildren(); return;
   }
-  const taken = takenSet(), cols = Math.max(0, ...layout.map((r) => r.length));
-  box.style.gridTemplateColumns = Array.from({ length: cols }, (_, c) => (layout.every((r) => r[c] == null) ? "var(--aisle)" : "var(--seat)")).join(" ");
-  box.innerHTML = layout.map((row) => Array.from({ length: cols }, (_, c) => {
+  const taken = takenSet(), all = floors.flatMap((f) => f.rows), cols = Math.max(0, ...all.map((r) => r.length));
+  box.style.gridTemplateColumns = Array.from({ length: cols }, (_, c) => (all.every((r) => r[c] == null) ? "var(--aisle)" : "var(--seat)")).join(" ");
+  // en un coche de dos pisos cada piso lleva su título (ocupa todo el ancho de la grilla)
+  const label = (txt) => (txt ? `<span class="seats__floor">${esc(txt)}</span>` : "");
+  box.innerHTML = label(coachLabel) + floors.map((f) => label(floors.length > 1 ? f.name : "") + f.rows.map((row) => Array.from({ length: cols }, (_, c) => {
     const s = row[c]; if (s == null || String(s).trim() === "") return "<span></span>";
     const n = String(s), isTaken = taken.has(n);
-    return `<button type="button" class="seat${B.seats.includes(n) ? " is-mine" : ""}" data-s="${esc(n)}" ${isTaken ? "disabled" : ""} aria-pressed="${B.seats.includes(n)}" aria-label="Asiento ${esc(n)}${isTaken ? " ocupado" : ""}">${esc(n)}</button>`;
-  }).join("")).join("");
+    return `<button type="button" class="seat${B.seats.includes(n) ? " is-mine" : ""}" data-s="${esc(n)}" ${isTaken ? "disabled" : ""} aria-pressed="${B.seats.includes(n)}" aria-label="Asiento ${esc(n)}${f.name && floors.length > 1 ? ", " + esc(f.name) : ""}${isTaken ? " ocupado" : ""}">${esc(n)}</button>`;
+  }).join("")).join("")).join("");
 }
 async function loadSeats() {
   const o = current(); if (!o) return;
-  B.seatState = "loading"; B.seatErr = ""; layout = busFor(o.route).rows; renderSeats(); validate();
+  B.seatState = "loading"; B.seatErr = ""; floors = []; coachLabel = ""; renderSeats(); validate();
   const key = B.key + B.date;
   try {
     const info = await tripInfo(o.route.id, B.date, o.time);
     if (key !== B.key + B.date) return; // eligió otra salida mientras cargaba
     B.taken = info.taken || []; B.seatState = info.closed ? "closed" : "ok";
-    const t = takenSet(); B.seats = B.seats.filter((s) => !t.has(s));
+    // el mapa es el del coche de ESA salida (si la base todavía no lo manda, el plano general del servicio, como antes)
+    const map = info.map;
+    if (map && map.status === "pendiente" && !info.closed) B.seatState = "pending";
+    floors = map ? (map.floors || []).filter((f) => (f.rows || []).length) : [{ name: "", rows: busFor(o.route).rows }];
+    coachLabel = map?.status === "asignado" && map.coach ? `Coche ${map.coach} · ${map.capacity} asientos` : "";
+    const exists = new Set(floors.flatMap((f) => f.rows.flat()).filter((s) => s != null).map(String));
+    const t = takenSet(); B.seats = B.seats.filter((s) => !t.has(s) && exists.has(s));
   } catch (e) {
     if (key !== B.key + B.date) return;
     B.seatState = "error"; B.seatErr = e.message;

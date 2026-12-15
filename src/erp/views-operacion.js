@@ -190,7 +190,7 @@ export function coches(ctx) {
   }
   const fill = () => put(out, table({ label: "Coches", empty: "Todavía no hay coches cargados. Cargalos con la planilla de coches de la empresa.", rows: list, onRow: canC ? (c) => form(c) : null, cols: [
     { h: "Coche", c: (c) => h("strong", {}, c.number) }, { h: "Pisos", num: true, c: (c) => String(c.floors) }, { h: "Asientos", num: true, c: (c) => String(c.capacity) },
-    { h: "Mapa", c: (c) => (c.validated ? chip(`Validado por ${c.validated_by}`, "ok") : chip("Sin validar: no se vende con este coche", "warn")) },
+    { h: "Mapa", c: (c) => (c.validated ? chip(c.validated_by ? `Validado por ${c.validated_by}` : "Validado con la planilla", "ok") : chip("Sin validar: no se vende con este coche", "warn")) },
     { h: "Fuente", c: (c) => c.source }, { h: "Salidas próximas", num: true, c: (c) => String(c.future) }] }));
   function form(c) {
     const grids = c ? layoutToGrid(c.layout) : [{ name: "", text: "" }];
