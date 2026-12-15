@@ -81,7 +81,7 @@ function departuresBoard(routes) {
 const TEXT_GROUPS = [
   ["Menú superior", "Los nombres de los enlaces de arriba.", [["texts.nav.horarios", "Horarios"], ["texts.nav.destinos", "Destinos"], ["texts.nav.reservar", "Reservar"], ["texts.nav.antes", "Antes de viajar"], ["texts.nav.contacto", "Contacto"]]],
   ["Bloque \"Conectamos caminos\"", "El título grande que aparece después de la portada, con el párrafo y el botón.", [["texts.grid.a", "Título, primera línea (blanca)"], ["texts.grid.b", "Título, segunda línea (amarilla)"], ["texts.grid.text", "Párrafo", true], ["texts.grid.button", "Texto del botón"]]],
-  ["Horarios", "Título y rótulos del tablero de salidas.", [["texts.horarios.a", "Título, primera línea"], ["texts.horarios.b", "Título, segunda línea (gris)"], ["texts.horarios.all", "Subtítulo de \"todas las salidas\""], ["texts.horarios.clock", "Texto junto al reloj"]]],
+  ["Horarios", "Título y rótulos del tablero de salidas.", [["texts.horarios.cityName", "Nombre visible de San Salvador de Jujuy"], ["texts.horarios.a", "Título, primera línea"], ["texts.horarios.b", "Título, segunda línea (gris)"], ["texts.horarios.all", "Subtítulo de \"todas las salidas\""], ["texts.horarios.clock", "Texto junto al reloj"]]],
   ["Destinos", "", [["texts.destinos.a", "Título, primera línea"], ["texts.destinos.b", "Título, segunda línea (gris)"]]],
   ["El viaje (la animación del bus)", "La animación del bus por la Ruta 9.", [["texts.viaje.hint", "Invitación a scrollear"], ["texts.viaje.cta", "Botón del final"]]],
   ["Reservar un pasaje", "", [["texts.reservar.a", "Título, primera línea"], ["texts.reservar.b", "Título, segunda línea (gris)"]]],
@@ -96,7 +96,11 @@ function textsSection({ draft, dirty }) {
   TEXT_GROUPS.forEach(([title, desc, fields], i) => {
     const pv = textPreview(draft, fields);
     const grid = h("div", { class: "grid2" }, fields.map(([path, label, long]) =>
-      field({ label, long, rows: 3, value: get(draft, path), onInput: (v) => { set(draft, path, v); dirty(); pv.update(); } })));
+      field({ label, long, rows: 3, value: get(draft, path), ...(path === "texts.horarios.cityName" ? {
+        help: "Solo cambia cómo se lee el nombre en el sitio. No cambia rutas, reservas ni la marca.",
+        hint: "Ejemplo: S.S. DE JUJUY. Dejalo vacío para usar el nombre predeterminado.",
+        validate: (v) => v.trim().length > 40 ? "Usá hasta 40 caracteres." : "",
+      } : {}), onInput: (v) => { set(draft, path, v); dirty(); pv.update(); } })));
     // un acordeón: se abre una parte de la web por vez (no hay que recorrer ~30 campos seguidos)
     wrap.append(h("details", { class: "fold", name: "textos", open: i === foldOpen, ontoggle: (e) => { if (e.target.open) foldOpen = i; } },
       h("summary", {}, h("span", { class: "fold__t" }, h("h3", {}, title), desc ? h("small", {}, desc) : null), h("span", { class: "fold__n" }, `${fields.length} campos`)),
@@ -659,6 +663,9 @@ export function validate(d) {
   // cada error dice en qué sección está (sec), qué elemento de la lista (item) y qué campo (field), para llevar ahí al cliente
   const e = [];
   const add = (sec, msg, extra = {}) => e.push({ sec, msg, ...extra });
+  if (String(d.texts?.horarios?.cityName ?? "").trim().length > 40) {
+    add("textos", "El nombre visible de San Salvador de Jujuy tiene que tener hasta 40 caracteres.", { field: "Nombre visible de San Salvador de Jujuy" });
+  }
   const phoneOk = (s) => /\d{6,}/.test(String(s).replace(/\D/g, ""));
   const seen = new Set();
   (d.buses || []).forEach((b, i) => {

@@ -1,6 +1,7 @@
 // Capa de datos de la web. El contenido real vive en la base (se edita desde /admin);
 // acá se mezcla con los valores por defecto (src/content/defaults.js) y se expone como "enlaces vivos":
 // cuando setContent() reasigna una variable, todos los módulos que la importan ven el valor nuevo.
+import { setCityLabel } from "./place-label.js";
 import { DEFAULT_CONTENT } from "../content/defaults.js";
 
 export const TZ = "America/Argentina/Jujuy";
@@ -25,6 +26,7 @@ export let WA_NUMBER, AGENT_ID;
 
 export function setContent(remote) {
   const c = mergeContent(DEFAULT_CONTENT, remote && typeof remote === "object" ? remote : {});
+  setCityLabel(c.texts?.horarios?.cityName);
   CONTENT = c;
   SITE = c.site; TEXTS = c.texts; HERO = c.hero; ROUTES = c.routes;
   DESTINATIONS = c.destinations; GALLERY = c.gallery; BOARD_IMAGE = c.boardImage;

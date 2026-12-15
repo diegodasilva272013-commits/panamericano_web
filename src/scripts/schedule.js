@@ -59,7 +59,7 @@ export function publicDepartures(origin) {
         const fare = Number(r.pairFares?.[origin]?.[stop]);
         return Number.isFinite(fare) && fare > 0;
       });
-      const bookableDestinations = from === start ? destinations.filter((stop) => stops.includes(stop) && sellsTo(r, stop)) : [];
+      const bookableDestinations = from === start && r.bookable !== false ? destinations.filter((stop) => stops.includes(stop) && sellsTo(r, stop)) : [];
       return destinations.length ? [{ time, offset, destinations, bookableDestinations, days: r.days?.[baseTime], service: r.service, note: r.note,
         bookable: from === start, via: r.via, to: publicTerminus(r, baseTime), stopsAhead, continuation, peri: from === start ? periEnds(r, baseTime) : null }] : [];
     });

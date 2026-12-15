@@ -28,7 +28,7 @@ export const DEFAULT_CONTENT = {
     nav: { horarios: "Horarios", destinos: "Destinos", reservar: "Reservar", antes: "Antes de viajar", contacto: "Contacto" },
     grid: { a: "Conectamos", b: "caminos.", text: "Trabajadores, vecinos y viajeros entre los cerros de colores y el altiplano.", button: "Ver horarios ↓" },
     facts: ["Todos los días", "Feriados incluidos", "11 localidades", "6 boleterías"],
-    horarios: { a: "Próximas salidas.", b: "En vivo, desde tu origen.", all: "Todas las salidas del día", clock: "hora de Jujuy" },
+    horarios: { cityName: "S.S. DE JUJUY", a: "Próximas salidas.", b: "En vivo, desde tu origen.", all: "Todas las salidas del día", clock: "hora de Jujuy" },
     destinos: { a: "Del valle", b: "al altiplano." },
     viaje: { hint: "Seguí el camino", cta: "Reservar Jujuy → La Quiaca" },
     reservar: { a: "Reservá tu lugar", b: "en cuatro pasos.", legal: "Demo de reserva: la solicitud se confirma con la boletería por WhatsApp. No se realiza ningún cobro y la tarifa se informa al confirmar." },

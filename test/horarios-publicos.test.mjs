@@ -29,6 +29,8 @@ before(() => {
   globalThis.document = {
     querySelector(id) { if (!nodes.has(id)) nodes.set(id, { addEventListener(type, f) { listeners[id + ":" + type] = f; } }); return nodes.get(id); },
     addEventListener(type, f) { listeners[type] = f; },
+    createElement: () => ({ setAttribute() {} }),
+    body: { append() {} },
   };
   frozen = "2026-12-15T13:10:00Z";
   globalThis.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : [frozen])); } };
@@ -90,15 +92,20 @@ test("La Quiaca mantiene la reserva existente y pasa la fecha seleccionada", () 
 test("la corrección SQL solo cambia Perico del viaje 02:15 y se puede repetir", async () => {
   const db = new PGlite();
   try {
-    const original = { routes, booking: { directOnly: true }, example: { unchanged: true } };
+    // Producción usa un identificador propio para la ida y conserva una ruta de Perico aparte.
+    const liveShape = (data) => [
+      ...structuredClone(data).map((r) => r.id === "jj-lq" ? { ...r, id: "rppfdx" } : r),
+      { id: "raccmq", from: "Perico", to: "La Quiaca", times: ["01:15", "23:15"], stops: ["La Quiaca"] },
+    ];
+    const original = { routes: liveShape(routes), booking: { directOnly: true }, example: { unchanged: true } };
     await db.exec("create table public.site_content (id text primary key, data jsonb not null)");
     await db.query("insert into public.site_content values ('main', $1::jsonb)", [JSON.stringify(original)]);
     await db.exec(correctedSql);
     await db.exec(correctedSql);
     assert.deepEqual((await db.query("select data from public.site_content where id = 'main'")).rows[0].data,
-      { ...original, routes: corrected });
+      { ...original, routes: liveShape(corrected) });
     const different = structuredClone(original);
-    different.routes.find((r) => r.id === "jj-lq").passes["02:15"].Perico = "01:05";
+    different.routes.find((r) => r.id === "rppfdx").passes["02:15"].Perico = "01:05";
     await db.query("update public.site_content set data = $1::jsonb where id = 'main'", [JSON.stringify(different)]);
     await assert.rejects(db.exec(correctedSql), /hora actual no coincide/);
     await db.exec("rollback");
@@ -141,4 +148,35 @@ test("la abreviatura solo afecta los nombres y textos de ciudad", () => {
   assert.equal(short("Panamericano de Jujuy S.A."), "Panamericano de Jujuy S.A.");
   assert.equal(cityCopy("Transporte de pasajeros en Jujuy."), "Transporte de pasajeros en Jujuy.");
   assert.equal(cityCopy("Reservar Jujuy → La Quiaca"), "Reservar S.S. DE JUJUY → La Quiaca");
+});
+
+test("el borrador del panel conserva su rótulo y sus horas al pasar a la web", async () => {
+  const { strip, validate } = await import("../src/admin/sections.js");
+  const draft = structuredClone(DEFAULT_CONTENT);
+  draft.routes = structuredClone(corrected);
+  draft.booking.directOnly = true;
+  draft.texts.horarios.cityName = "San Salvador Centro";
+  const ida = draft.routes.find((r) => r.id === "jj-lq");
+  ida.passes["02:15"].Perico = "01:25";
+  const vuelta = draft.routes.find((r) => r.id === "lq-jj");
+  vuelta.passes["13:20"].Perico = "no";
+  const published = JSON.parse(JSON.stringify(strip(draft)));
+  setContent(published);
+  try {
+    assert.equal(short(J), "San Salvador Centro");
+    assert.deepEqual(times("Perico", "La Quiaca"), ["01:25", "23:15"]);
+    assert.deepEqual(times("La Quiaca", "Perico"), ["14:15", "16:00"]);
+    setRoute("La Quiaca", J);
+    assert.match(nodes.get("#s-dests").innerHTML, /data-d="San Salvador de Jujuy">San Salvador Centro</);
+  } finally { seed(); }
+  draft.texts.horarios.cityName = "a".repeat(41);
+  assert.ok(validate(draft).some((e) => e.sec === "textos" && e.field === "Nombre visible de San Salvador de Jujuy"));
+});
+
+test("el panel puede dejar un servicio informativo al deshabilitar reservas web", () => {
+  seed(corrected.map((r) => r.id === "lq-jj" ? { ...r, bookable: false } : r));
+  setRoute("La Quiaca", "Perico");
+  assert.match(nodes.get("#s-grid").innerHTML, /13:20/);
+  assert.doesNotMatch(nodes.get("#s-grid").innerHTML, /data-book/);
+  seed();
 });

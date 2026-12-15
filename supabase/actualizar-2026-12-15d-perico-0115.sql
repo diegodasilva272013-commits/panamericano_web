@@ -18,9 +18,12 @@ begin
 
   select count(*), min((i - 1)::text) into v_matches, v_index
     from jsonb_array_elements(v_data -> 'routes') with ordinality as x(r, i)
-   where r ->> 'id' = 'jj-lq';
+   where r ->> 'from' = 'San Salvador de Jujuy'
+     and (r -> 'stops') ? 'La Quiaca'
+     and (r -> 'pre') ? 'Perico'
+     and (r -> 'direct') ? '02:15';
   if v_matches <> 1 then
-    raise exception 'Perico: se esperaba un único servicio jj-lq, se encontraron %.', v_matches;
+    raise exception 'Perico: se esperaba un único servicio directo de San Salvador de Jujuy a La Quiaca con Perico antes del origen, se encontraron %.', v_matches;
   end if;
 
   v_route := v_data -> 'routes' -> v_index::int;

@@ -39,6 +39,10 @@ export function applyTexts() {
     if (typeof v === "string") el.textContent = el.dataset.site === "address" ? cityCopy(v) : v;
   });
   document.querySelectorAll("a[data-site-tel]").forEach((a) => { if (SITE.phoneTel) a.href = `tel:${SITE.phoneTel}`; });
+  document.querySelectorAll("[data-city-copy]").forEach((el) => {
+    if (el.hasAttribute("aria-label")) el.setAttribute("aria-label", cityCopy(el.getAttribute("aria-label")));
+    else el.textContent = cityCopy(el.textContent);
+  });
   if (SITE.title) document.title = SITE.title;
 }
 
