@@ -10,6 +10,7 @@ import { h, icon, toast, confirmBox } from "../admin/ui.js";
 import { departures, boardingPlaces, samePlace, departed, freeIn, fareOf, ticketTimes, money, short, docPretty, placeOf, mapSeats, mapFloors, seatPos, seatState, bestSeatsMap, freeInMap } from "./model.js";
 import { printTickets, qrSvg, setPaper } from "./ticket.js";
 import * as off from "./offline.js";
+import { blockReasonField } from "./block-reason.js";
 
 const STAFF_DOMAIN = "boleteria.panamericano.app";
 const TZ = "America/Argentina/Jujuy";
@@ -336,7 +337,6 @@ function renderSale() {
     h("i", { class: "sw sw--block" }), "bloqueado", h("i", { class: "sw sw--cont" }), "apartado sin internet", h("span", { class: "legend__pos" }, "V ventanilla · P pasillo"));
 
   if (draft.mode === "bloquear") {
-    const reason = h("input", { placeholder: "Motivo (opcional): por ejemplo, pasajero con movilidad reducida", value: draft.reason, oninput: (e) => { draft.reason = e.target.value; } });
     const blockBtn = h("button", { type: "button", class: "btn btn--primary go", disabled: !draft.blockSel.length, onclick: () => doBlock(dep) },
       draft.blockSel.length ? `Bloquear ${draft.blockSel.length === 1 ? "el asiento " + draft.blockSel[0] : draft.blockSel.length + " asientos"}` : "Tocá los asientos libres a bloquear");
     const relBtn = h("button", { type: "button", class: "btn btn--ghost", disabled: !draft.releaseSel.length, onclick: () => doUnblock() }, draft.releaseSel.length ? `Liberar ${draft.releaseSel.length} bloqueado${draft.releaseSel.length === 1 ? "" : "s"}` : "Para liberar, tocá un asiento que bloqueaste vos");
@@ -344,7 +344,7 @@ function renderSale() {
       h("div", { class: "sale__left" }, modes, h("p", { class: "lbl" }, "Tramo"), dests, plan, legend),
       h("div", { class: "sale__right" }, h("p", { class: "lbl" }, "Bloquear sin vender"),
         h("p", { class: "hint" }, "El asiento deja de ofrecerse en todas las boleterías y en la web para este tramo. No emite boleto, no cobra y no cambia tu caja. No vence solo ni se libera al cerrar la caja."),
-        h("label", { class: "field" }, h("span", {}, "Motivo"), reason), blockBtn, relBtn)));
+        blockReasonField(draft), blockBtn, relBtn)));
     return;
   }
 

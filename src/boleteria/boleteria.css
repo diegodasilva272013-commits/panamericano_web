@@ -274,3 +274,9 @@
 .offsale select,.offsale input{min-height:46px;padding:0 12px;border-radius:8px;border:1px solid var(--rule-2);background:#fff;font-size:15px}
 .tk__code--off{grid-template-columns:1fr}
 @media(max-width:860px){.eqgrid,.histq{grid-template-columns:1fr}}
+
+/* Motivos frecuentes: seleccionarlos no ejecuta el bloqueo. */
+.block-reason{display:grid;gap:8px}
+.block-reason__quick{display:flex;flex-wrap:wrap;gap:6px}
+.block-reason__quick .btn{min-height:38px;padding:6px 10px;font-size:12px;white-space:nowrap}
+.block-reason__quick .btn[aria-pressed="true"]{background:#242029;color:#fff;border-color:#242029}
