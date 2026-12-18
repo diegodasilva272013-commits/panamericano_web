@@ -1,3 +1,4 @@
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { HERO, esc } from "./data.js";
 import { loadContent, applyTexts, applyPoster } from "./content.js";
 import { initHeroScroll } from "./hero-scroll.js";
@@ -6,6 +7,8 @@ import { initHeroScroll } from "./hero-scroll.js";
 // vive en app.js y se descarga y arma despues de soltar la pantalla de carga.
 // Todo el contenido editable (textos, horarios, imagenes, hero) llega desde la base y se edita en /admin.
 const $ = (s) => document.querySelector(s);
+// Todos los efectos leen el mismo viewport de la página. La mascota queda fuera de ese espacio.
+ScrollTrigger.defaults({ scroller: document.getElementById("site-viewport") });
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // solo enlaces seguros en los botones editables
@@ -14,7 +17,9 @@ const safeHref = (h) => (/^(https?:\/\/|tel:|mailto:|#|\/)/i.test(String(h || ""
 /* ---------- Hero: contenido desde el panel / defaults ---------- */
 function renderHero(c) {
   const btn = (x) => `<a class="btn ${x.primary ? "btn--accent" : "btn--ghost"}" href="${esc(safeHref(x.href))}"${x.external ? ' target="_blank" rel="noopener"' : ""}>${esc(x.label)}</a>`;
-  $("#hs-intro").innerHTML = `<h1>${esc(c.headline)}</h1><p class="hs__sub">${esc(c.subheadline)}</p><div class="hs__ctas">${c.ctas.map(btn).join("")}</div><p class="hs__hint">${esc(c.hint)}</p>`;
+  // El botón de mensajería se mantiene solo en Contacto, no junto a la mascota en portada.
+  const ctas = c.ctas.filter(({ href = "", label = "" }) => !/(?:whats\s*app|wa\.me)/i.test(href + " " + label));
+  $("#hs-intro").innerHTML = `<h1>${esc(c.headline)}</h1><p class="hs__sub">${esc(c.subheadline)}</p><div class="hs__ctas">${ctas.map(btn).join("")}</div><p class="hs__hint">${esc(c.hint)}</p>`;
   $("#hs-chapters").innerHTML = c.etapas.map((e) => `<div class="hs__chapter"><h2>${esc(e.title)}</h2><p>${esc(e.detail)}</p></div>`).join("");
   $("#hs-rail").innerHTML = c.etapas.map((e) => `<li>${esc(e.rail)}</li>`).join("");
   $("#hs-end-title").textContent = c.cierre.title; $("#hs-end-text").textContent = c.cierre.text;

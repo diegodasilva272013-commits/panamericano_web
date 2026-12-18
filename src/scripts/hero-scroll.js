@@ -145,7 +145,7 @@ export async function initHeroScroll(cfg, { reduce }) {
     if (mq.matches) {
       // celular: el cuadro (1:1) va arriba y se funde con el fondo; el texto queda abajo
       const dw = w, dh = w * (img.naturalHeight / img.naturalWidth);
-      const dy = Math.round((parseFloat(getComputedStyle(root).getPropertyValue("--nav-h")) + 8) * dpr);
+      const dy = Math.round(8 * dpr);
       ctx.fillStyle = BG; ctx.fillRect(0, 0, w, h);
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(img, 0, dy, dw, dh);
@@ -203,7 +203,7 @@ export async function initHeroScroll(cfg, { reduce }) {
 
   let target = 0, cur = 0, visible = true;
   ScrollTrigger.create({
-    trigger: root, start: "top top", end: "bottom bottom",
+    trigger: root, start: () => `top ${document.getElementById("nav").offsetHeight}px`, end: "bottom bottom",
     onUpdate: (s) => { target = s.progress; },
     onToggle: (s) => { visible = s.isActive || s.progress === 1 || s.progress === 0; },
   });

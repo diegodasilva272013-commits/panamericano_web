@@ -11,42 +11,43 @@ const hintEl = $("#call-hint");
 const mainBtn = $("#call-main");
 const muteBtn = $("#call-mute");
 const orb = $("#orb");
-const canvas = $("#orb-canvas");
-const mascot = $("#voice-mascot");
-const dock = $("#dock");
+const face = $("#mascot-face");
+const art = $("#mascot-source");
+const ctx = face.getContext("2d");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 let trigger = null;
-let minimized = false;
-let overBooking = false;
+let rig = [];
 
-function visibility() {
-  const blocked = dock.classList.contains("is-away") || dock.classList.contains("is-hidden") ||
-    root.classList.contains("is-open") || $("#wa")?.classList.contains("is-open") ||
-    document.querySelector("dialog[open], .modal.is-open, [role=dialog][aria-hidden=false]");
-  mascot.hidden = Boolean(minimized || overBooking || blocked);
-}
-
-function initMascot() {
-  const side = $("[data-mascot-side]");
-  side.addEventListener("click", () => {
-    const left = mascot.classList.toggle("is-left");
-    side.setAttribute("aria-label", left ? "Mover el asistente a la derecha" : "Mover el asistente a la izquierda");
-  });
-  $("[data-mascot-hide]").addEventListener("click", () => {
-    minimized = true;
-    visibility();
-    dock.querySelector("[data-open-call]")?.focus();
-  });
-  // El acceso «Llamar» del dock sigue disponible y restaura la mascota al cerrar.
-  if ("IntersectionObserver" in window && $("#book")) {
-    new IntersectionObserver(([entry]) => { overBooking = entry.isIntersecting; visibility(); },
-      { rootMargin: "-14% 0px -16% 0px" }).observe($("#book"));
+function initRig() {
+  // Nueve poses: se desplaza solo la zona de la boca y la mandíbula.
+  // Se construyen de la ilustración original; no se dibuja sobre la marca.
+  const size = face.width;
+  const src = document.createElement("canvas"); src.width = src.height = size;
+  const sourceCtx = src.getContext("2d");
+  if (!sourceCtx || !ctx) return;
+  sourceCtx.drawImage(art, 0, 0, size, size);
+  const original = sourceCtx.getImageData(0, 0, size, size);
+  for (let i = 0; i < 9; i++) {
+    const pose = sourceCtx.createImageData(size, size);
+    pose.data.set(original.data);
+    for (let y = 218; y < 326; y++) for (let x = 188; x < 310; x++) {
+      const blend = Math.sin((x - 188) / 122 * Math.PI) ** 1.4 * Math.sin((y - 218) / 108 * Math.PI);
+      const sy = Math.max(218, Math.min(325, y + (y - 226) * .58 * (1 - i / 8) * blend));
+      const ya = Math.floor(sy), frac = sy - ya, a = (ya * size + x) * 4, b = a + size * 4, dest = (y * size + x) * 4;
+      for (let c = 0; c < 4; c++) pose.data[dest + c] = original.data[a + c] * (1 - frac) + original.data[b + c] * frac;
+    }
+    rig.push(pose);
   }
-  const watcher = new MutationObserver(visibility);
-  for (const el of [dock, root, $("#wa")].filter(Boolean)) watcher.observe(el, { attributes: true, attributeFilter: ["class"] });
-  visibility();
+  face.hidden = false;
+  art.hidden = true;
+  paintPose(8);
 }
-const ctx = canvas.getContext("2d");
+let lastPose = -1;
+function paintPose(pose) {
+  if (pose === lastPose || !rig[pose]) return;
+  ctx.putImageData(rig[pose], 0, 0);
+  lastPose = pose;
+}
 
 let convo = null;
 let phase = "idle"; // idle | ringing | live
@@ -87,36 +88,20 @@ function startRing() {
 }
 const stopRing = () => clearInterval(ringTimer);
 
-/* orbe reactivo */
+/* Mandíbula ligada al volumen de SALIDA real y solo durante speaking.
+   Es una visualización de voz, no una sincronización fonética. */
 function draw() {
   raf = requestAnimationFrame(draw);
-  const w = canvas.width, c = w / 2, time = performance.now() / 1000;
+  const accessible = reducedMotion.matches;
   let target = 0;
   const speaking = phase === "live" && mode === "speaking";
-  if (speaking && convo && !reducedMotion.matches) {
+  if (speaking && convo && !accessible) {
     try { target = Math.max(0, Math.min(1, Number(convo.getOutputVolume()) || 0)); } catch {}
   }
-  if (reducedMotion.matches || !speaking) lvl = 0;
-  else lvl += (target - lvl) * 0.22;
-  orb.style.setProperty("--mascot-shift", `${-Math.min(7, lvl * 24)}px`);
-  orb.style.setProperty("--mascot-tilt", `${lvl > .012 ? Math.sin(time * 14) * Math.min(2.5, lvl * 18) : 0}deg`);
-
-  ctx.clearRect(0, 0, w, w);
-  if (reducedMotion.matches || lvl < .012) return;
-  const N = 96, base = w * 0.2;
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2;
-    const wob = 0.5 + 0.5 * Math.sin(a * 5 + time * 2.4) * Math.cos(a * 3 - time * 1.7);
-    const len = w * (0.02 + lvl * 0.16 * (0.35 + wob));
-    const r1 = base + w * 0.06, r2 = r1 + len;
-    ctx.strokeStyle = `rgba(244,180,0,${0.35 + 0.65 * Math.min(1, lvl * 3) * (0.5 + wob / 2)})`;
-    ctx.lineWidth = 3.2; ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1);
-    ctx.lineTo(c + Math.cos(a) * r2, c + Math.sin(a) * r2);
-    ctx.stroke();
-  }
-
+  lvl = accessible || !speaking ? 0 : lvl + (target - lvl) * (target > lvl ? .38 : .24);
+  paintPose(!accessible && speaking ? Math.min(8, Math.round(Math.sqrt(lvl) * 12)) : 8);
+  orb.style.setProperty("--mascot-shift", `${-Math.min(4, lvl * 16)}px`);
+  orb.style.setProperty("--mascot-tilt", `${lvl > .012 ? Math.sin(performance.now() / 132) * Math.min(1.5, lvl * 10) : 0}deg`);
 }
 
 function setPhase(p) {
@@ -197,26 +182,22 @@ async function endCall(remote = false) {
 export function openCall(origin = document.activeElement) {
   if (root.classList.contains("is-open")) return;
   trigger = origin;
-  if (dock.contains(origin)) minimized = false;
   sdk().catch(() => {}); // precarga mientras se muestra el panel
   root.classList.add("is-open"); root.setAttribute("aria-hidden", "false");
-  document.getElementById("dock").classList.add("is-hidden");
   cancelAnimationFrame(raf); draw();
-  visibility();
   requestAnimationFrame(() => { if (root.classList.contains("is-open")) mainBtn.focus({ preventScroll: true }); });
 }
 export function closeCall() {
   endCall();
   root.classList.remove("is-open"); root.setAttribute("aria-hidden", "true");
-  document.getElementById("dock").classList.remove("is-hidden");
   cancelAnimationFrame(raf);
-  visibility();
   const origin = trigger; trigger = null;
-  if (!$("#wa")?.classList.contains("is-open") && origin?.isConnected) (origin.closest("[hidden]") ? dock.querySelector("[data-open-call]") : origin)?.focus({ preventScroll: true });
+  if (origin?.isConnected) origin.focus({ preventScroll: true });
 }
 
 export function initVoice() {
-  initMascot();
+  if (art.complete && art.naturalWidth) initRig();
+  else art.addEventListener("load", initRig, { once: true });
   mainBtn.addEventListener("click", () => (phase === "idle" ? startCall() : endCall()));
   muteBtn.addEventListener("click", () => {
     muted = !muted;
