@@ -20,6 +20,8 @@ const dockCtx = dockFace?.getContext("2d");
 const bubble = $("#mascot-bubble");
 const bubbleCopy = bubble?.querySelector("span");
 const dockLines = ["¿Precisás algo?", "¿Querés saber algún horario?", "Te ayudo a reservar.", "Tocame para hablar."];
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+let trigger = null;
 const mascotButton = $("#voice-mascot");
 let dockStart = 0, dockLastFrame = 0, callLastPose = -1, dockLastPose = -1;
 let sprite = null, callPatch = null, dockPatch = null;
