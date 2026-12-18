@@ -6,6 +6,7 @@ import { openBooking } from "./detail.js";
 import { inicio, reservas, salidas, pasajeros } from "./views-ops.js";
 import { cobros, gastos, finanzas } from "./views-money.js";
 import { ventas, vendedores, cupos, avisos } from "./views-bol.js";
+import { bloqueos } from "./views-bloqueos.js";
 import { ventanillas, cajas, descuentos, coches, contingencia } from "./views-operacion.js";
 import { usuarios } from "./views-users.js";
 import { auditoria } from "./views-audit.js";
@@ -30,6 +31,7 @@ const VIEWS = [
   { id: "gastos", label: "Gastos", icon: "receipt", group: "Dinero", render: gastos, perm: ["gastos.ver", "finanzas.ver"] },
   { id: "finanzas", label: "Finanzas", icon: "chart", group: "Dinero", render: finanzas, perm: ["finanzas.ver"] },
   { id: "ventas", label: "Ventas de boletería", icon: "receipt", group: "Boletería", render: ventas, perm: ["boleteria.ventas"] },
+  { id: "bloqueos", label: "Estadísticas de bloqueos", icon: "chart", group: "Boletería", render: bloqueos, perm: ["boleteria.ventas"] },
   { id: "vendedores", label: "Vendedores y guardas", icon: "users", group: "Boletería", render: vendedores, perm: ["usuarios.ver"] },
   { id: "cupos", label: "Cupos externos", icon: "reservas", group: "Boletería", render: cupos, perm: ["boleteria.cupos"] },
   { id: "ventanillas", label: "Ventanillas", icon: "users", group: "Boletería", render: ventanillas, perm: ["usuarios.ver", "boleteria.ventas"] },
