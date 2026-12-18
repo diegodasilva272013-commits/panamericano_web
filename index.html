@@ -284,19 +284,30 @@
     </button>
   </div>
 
+  <aside class="voice-mascot" id="voice-mascot" aria-label="Asistente de Panamericano" hidden>
+    <button class="voice-mascot__talk" type="button" data-open-call aria-controls="call">
+      <img src="/panamericano-mascota.webp" width="48" height="48" alt="" decoding="async">
+      <span>Hablar con el agente</span>
+    </button>
+    <div class="voice-mascot__actions">
+      <button type="button" data-mascot-side aria-label="Mover el asistente a la izquierda" title="Cambiar de lado">⇄</button>
+      <button type="button" data-mascot-hide aria-label="Minimizar el asistente" title="Minimizar">−</button>
+    </div>
+  </aside>
+
   <!-- LLAMADA VIP -->
-  <section class="call" id="call" aria-hidden="true" role="dialog" aria-label="Llamada con el asistente de Panamericano">
+  <section class="call" id="call" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Llamada con el asistente de Panamericano">
     <div class="call__bg"></div>
     <div class="call__inner">
       <button class="call__min" type="button" data-close-call aria-label="Cerrar llamada"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="call__who">
         <p class="call__label">Panamericano · Atención VIP</p>
         <h3 class="call__name">Asistente de viajes</h3>
-        <p class="call__status" id="call-status">Listo para llamar</p>
+        <p class="call__status" id="call-status" role="status">Listo para llamar</p>
       </div>
       <div class="orb" id="orb" aria-hidden="true">
         <canvas id="orb-canvas" width="640" height="640"></canvas>
-        <div class="orb__core"><span>P</span></div>
+        <div class="orb__core"><img src="/panamericano-mascota.webp" width="180" height="180" alt="" decoding="async"></div>
       </div>
       <p class="call__hint" id="call-hint">Consultá horarios, destinos y reservas hablando.</p>
       <div class="call__controls">

@@ -12,6 +12,40 @@ const mainBtn = $("#call-main");
 const muteBtn = $("#call-mute");
 const orb = $("#orb");
 const canvas = $("#orb-canvas");
+const mascot = $("#voice-mascot");
+const dock = $("#dock");
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+let trigger = null;
+let minimized = false;
+let overBooking = false;
+
+function visibility() {
+  const blocked = dock.classList.contains("is-away") || dock.classList.contains("is-hidden") ||
+    root.classList.contains("is-open") || $("#wa")?.classList.contains("is-open") ||
+    document.querySelector("dialog[open], .modal.is-open, [role=dialog][aria-hidden=false]");
+  mascot.hidden = Boolean(minimized || overBooking || blocked);
+}
+
+function initMascot() {
+  const side = $("[data-mascot-side]");
+  side.addEventListener("click", () => {
+    const left = mascot.classList.toggle("is-left");
+    side.setAttribute("aria-label", left ? "Mover el asistente a la derecha" : "Mover el asistente a la izquierda");
+  });
+  $("[data-mascot-hide]").addEventListener("click", () => {
+    minimized = true;
+    visibility();
+    dock.querySelector("[data-open-call]")?.focus();
+  });
+  // El acceso «Llamar» del dock sigue disponible y restaura la mascota al cerrar.
+  if ("IntersectionObserver" in window && $("#book")) {
+    new IntersectionObserver(([entry]) => { overBooking = entry.isIntersecting; visibility(); },
+      { rootMargin: "-14% 0px -16% 0px" }).observe($("#book"));
+  }
+  const watcher = new MutationObserver(visibility);
+  for (const el of [dock, root, $("#wa")].filter(Boolean)) watcher.observe(el, { attributes: true, attributeFilter: ["class"] });
+  visibility();
+}
 const ctx = canvas.getContext("2d");
 
 let convo = null;
@@ -57,13 +91,18 @@ const stopRing = () => clearInterval(ringTimer);
 function draw() {
   raf = requestAnimationFrame(draw);
   const w = canvas.width, c = w / 2, time = performance.now() / 1000;
-  let target = 0.08 + 0.04 * Math.sin(time * 1.6);
-  if (convo && phase === "live") {
-    try { target = Math.max(target, mode === "speaking" ? convo.getOutputVolume() : (muted ? 0 : convo.getInputVolume())); } catch {}
-  } else if (phase === "ringing") target = 0.18 + 0.12 * Math.sin(time * 5);
-  lvl += (target - lvl) * 0.18;
+  let target = 0;
+  const speaking = phase === "live" && mode === "speaking";
+  if (speaking && convo && !reducedMotion.matches) {
+    try { target = Math.max(0, Math.min(1, Number(convo.getOutputVolume()) || 0)); } catch {}
+  }
+  if (reducedMotion.matches || !speaking) lvl = 0;
+  else lvl += (target - lvl) * 0.22;
+  orb.style.setProperty("--mascot-shift", `${-Math.min(7, lvl * 24)}px`);
+  orb.style.setProperty("--mascot-tilt", `${lvl > .012 ? Math.sin(time * 14) * Math.min(2.5, lvl * 18) : 0}deg`);
 
   ctx.clearRect(0, 0, w, w);
+  if (reducedMotion.matches || lvl < .012) return;
   const N = 96, base = w * 0.2;
   for (let i = 0; i < N; i++) {
     const a = (i / N) * Math.PI * 2;
@@ -77,11 +116,12 @@ function draw() {
     ctx.lineTo(c + Math.cos(a) * r2, c + Math.sin(a) * r2);
     ctx.stroke();
   }
-  orb.firstElementChild.nextElementSibling.style.transform = `scale(${1 + lvl * 0.28})`;
+
 }
 
 function setPhase(p) {
   phase = p;
+  if (p !== "live") mode = "listening";
   root.classList.toggle("is-ringing", p === "ringing");
   root.classList.toggle("is-live", p === "live");
   muteBtn.disabled = p !== "live";
@@ -89,13 +129,15 @@ function setPhase(p) {
 }
 
 async function startCall() {
+  const attempt = ++attemptId;
   setPhase("ringing");
   statusEl.textContent = "Llamando…";
   hintEl.textContent = "Conectando con el asistente de Panamericano.";
   startRing();
 
-  try { await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  try { const permissionStream = await navigator.mediaDevices.getUserMedia({ audio: true }); permissionStream.getTracks().forEach((track) => track.stop()); }
   catch {
+    if (attempt !== attemptId) return;
     stopRing(); setPhase("idle");
     statusEl.textContent = "Sin acceso al micrófono";
     hintEl.textContent = "Habilitá el micrófono en tu navegador o escribinos por WhatsApp.";
@@ -103,9 +145,7 @@ async function startCall() {
   }
 
   await new Promise((r) => setTimeout(r, 1700));
-  if (phase !== "ringing") return;
-
-  const attempt = ++attemptId;
+  if (attempt !== attemptId || phase !== "ringing") return;
   const callbacks = {
     onConnect: () => {
       if (attempt !== attemptId) return;
@@ -154,21 +194,29 @@ async function endCall(remote = false) {
   }
 }
 
-export function openCall() {
+export function openCall(origin = document.activeElement) {
+  if (root.classList.contains("is-open")) return;
+  trigger = origin;
+  if (dock.contains(origin)) minimized = false;
   sdk().catch(() => {}); // precarga mientras se muestra el panel
   root.classList.add("is-open"); root.setAttribute("aria-hidden", "false");
   document.getElementById("dock").classList.add("is-hidden");
   cancelAnimationFrame(raf); draw();
-  mainBtn.focus({ preventScroll: true });
+  visibility();
+  requestAnimationFrame(() => { if (root.classList.contains("is-open")) mainBtn.focus({ preventScroll: true }); });
 }
 export function closeCall() {
   endCall();
   root.classList.remove("is-open"); root.setAttribute("aria-hidden", "true");
   document.getElementById("dock").classList.remove("is-hidden");
   cancelAnimationFrame(raf);
+  visibility();
+  const origin = trigger; trigger = null;
+  if (!$("#wa")?.classList.contains("is-open") && origin?.isConnected) (origin.closest("[hidden]") ? dock.querySelector("[data-open-call]") : origin)?.focus({ preventScroll: true });
 }
 
 export function initVoice() {
+  initMascot();
   mainBtn.addEventListener("click", () => (phase === "idle" ? startCall() : endCall()));
   muteBtn.addEventListener("click", () => {
     muted = !muted;
@@ -177,9 +225,20 @@ export function initVoice() {
     setLabel(muteBtn, muted ? "Activar" : "Silenciar");
   });
   document.addEventListener("click", (e) => {
-    if (e.target.closest("[data-open-call]")) openCall();
+    const origin = e.target.closest("[data-open-call]");
+    if (origin) openCall(origin);
     if (e.target.closest("[data-close-call]")) closeCall();
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && root.classList.contains("is-open")) closeCall(); });
+  document.addEventListener("keydown", (e) => {
+    if (!root.classList.contains("is-open")) return;
+    if (e.key === "Escape") { closeCall(); return; }
+    if (e.key !== "Tab") return;
+    const controls = [...root.querySelectorAll("button:not(:disabled)")];
+    const index = controls.indexOf(document.activeElement);
+    if (index === -1 || (e.shiftKey ? index === 0 : index === controls.length - 1)) {
+      e.preventDefault();
+      (e.shiftKey ? controls.at(-1) : controls[0])?.focus();
+    }
+  });
   window.addEventListener("pagehide", () => { try { convo?.endSession(); } catch {} });
 }
