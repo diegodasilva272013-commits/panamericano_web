@@ -1,4 +1,5 @@
 import { AGENT_ID } from "./data.js";
+import { createMascotRig, mascotPose } from "./mascot-rig.js";
 
 // La libreria de la llamada pesa bastante: se baja recien al abrir el panel de llamada, no al cargar la pagina.
 let sdkPromise;
@@ -11,42 +12,44 @@ const hintEl = $("#call-hint");
 const mainBtn = $("#call-main");
 const muteBtn = $("#call-mute");
 const orb = $("#orb");
-const canvas = $("#orb-canvas");
-const mascot = $("#voice-mascot");
-const dock = $("#dock");
+const face = $("#mascot-face");
+const art = $("#mascot-source");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 let trigger = null;
-let minimized = false;
-let overBooking = false;
+let callRig;
+let lastFace = 0, callAt = 0;
 
-function visibility() {
-  const blocked = dock.classList.contains("is-away") || dock.classList.contains("is-hidden") ||
-    root.classList.contains("is-open") || $("#wa")?.classList.contains("is-open") ||
-    document.querySelector("dialog[open], .modal.is-open, [role=dialog][aria-hidden=false]");
-  mascot.hidden = Boolean(minimized || overBooking || blocked);
-}
-
-function initMascot() {
-  const side = $("[data-mascot-side]");
-  side.addEventListener("click", () => {
-    const left = mascot.classList.toggle("is-left");
-    side.setAttribute("aria-label", left ? "Mover el asistente a la derecha" : "Mover el asistente a la izquierda");
-  });
-  $("[data-mascot-hide]").addEventListener("click", () => {
-    minimized = true;
-    visibility();
-    dock.querySelector("[data-open-call]")?.focus();
-  });
-  // El acceso «Llamar» del dock sigue disponible y restaura la mascota al cerrar.
-  if ("IntersectionObserver" in window && $("#book")) {
-    new IntersectionObserver(([entry]) => { overBooking = entry.isIntersecting; visibility(); },
-      { rootMargin: "-14% 0px -16% 0px" }).observe($("#book"));
+function initRig() {
+  try { callRig = createMascotRig(face, art, { size: 720 }); } catch {}
+  if (callRig) {
+    face.hidden = false;
+    art.hidden = true;
   }
-  const watcher = new MutationObserver(visibility);
-  for (const el of [dock, root, $("#wa")].filter(Boolean)) watcher.observe(el, { attributes: true, attributeFilter: ["class"] });
-  visibility();
 }
-const ctx = canvas.getContext("2d");
+
+function initLauncherRig() {
+  const launcher = $("#voice-mascot");
+  const image = launcher.querySelector("img");
+  const canvas = launcher.querySelector("canvas");
+  const setup = () => {
+    let paint;
+    try { paint = createMascotRig(canvas, image, { size: 384 }); } catch {}
+    if (!paint) return;
+    canvas.hidden = false;
+    image.hidden = true;
+    let lastTime = 0;
+    const started = performance.now();
+    function idle(now) {
+      requestAnimationFrame(idle);
+      if (document.hidden || root.classList.contains("is-open") || now - lastTime < 40) return;
+      lastTime = now;
+      paint(reducedMotion.matches ? { mouth: -1 } : mascotPose(now - started));
+    }
+    requestAnimationFrame(idle);
+  };
+  if (image.complete && image.naturalWidth) setup();
+  else image.addEventListener("load", setup, { once: true });
+}
 
 let convo = null;
 let phase = "idle"; // idle | ringing | live
@@ -87,36 +90,22 @@ function startRing() {
 }
 const stopRing = () => clearInterval(ringTimer);
 
-/* orbe reactivo */
-function draw() {
+/* Mandíbula ligada al volumen de salida; no se infieren fonemas. */
+function draw(now = performance.now()) {
   raf = requestAnimationFrame(draw);
-  const w = canvas.width, c = w / 2, time = performance.now() / 1000;
-  let target = 0;
+  if (now - lastFace < 35) return;
+  lastFace = now;
+  if (!callRig) return;
+  const accessible = reducedMotion.matches;
   const speaking = phase === "live" && mode === "speaking";
-  if (speaking && convo && !reducedMotion.matches) {
+  let target = 0;
+  if (speaking && convo && !accessible) {
     try { target = Math.max(0, Math.min(1, Number(convo.getOutputVolume()) || 0)); } catch {}
   }
-  if (reducedMotion.matches || !speaking) lvl = 0;
-  else lvl += (target - lvl) * 0.22;
-  orb.style.setProperty("--mascot-shift", `${-Math.min(7, lvl * 24)}px`);
-  orb.style.setProperty("--mascot-tilt", `${lvl > .012 ? Math.sin(time * 14) * Math.min(2.5, lvl * 18) : 0}deg`);
-
-  ctx.clearRect(0, 0, w, w);
-  if (reducedMotion.matches || lvl < .012) return;
-  const N = 96, base = w * 0.2;
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2;
-    const wob = 0.5 + 0.5 * Math.sin(a * 5 + time * 2.4) * Math.cos(a * 3 - time * 1.7);
-    const len = w * (0.02 + lvl * 0.16 * (0.35 + wob));
-    const r1 = base + w * 0.06, r2 = r1 + len;
-    ctx.strokeStyle = `rgba(244,180,0,${0.35 + 0.65 * Math.min(1, lvl * 3) * (0.5 + wob / 2)})`;
-    ctx.lineWidth = 3.2; ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1);
-    ctx.lineTo(c + Math.cos(a) * r2, c + Math.sin(a) * r2);
-    ctx.stroke();
-  }
-
+  lvl = accessible || !speaking ? 0 : lvl + (target - lvl) * (target > lvl ? .38 : .24);
+  const pose = accessible ? { mouth: -1 } : mascotPose(now - callAt);
+  if (speaking && !accessible) pose.mouth = Math.min(1, .07 + Math.sqrt(lvl) * 1.65);
+  callRig(pose);
 }
 
 function setPhase(p) {
@@ -197,26 +186,23 @@ async function endCall(remote = false) {
 export function openCall(origin = document.activeElement) {
   if (root.classList.contains("is-open")) return;
   trigger = origin;
-  if (dock.contains(origin)) minimized = false;
   sdk().catch(() => {}); // precarga mientras se muestra el panel
   root.classList.add("is-open"); root.setAttribute("aria-hidden", "false");
-  document.getElementById("dock").classList.add("is-hidden");
-  cancelAnimationFrame(raf); draw();
-  visibility();
+  callAt = performance.now(); cancelAnimationFrame(raf); draw();
   requestAnimationFrame(() => { if (root.classList.contains("is-open")) mainBtn.focus({ preventScroll: true }); });
 }
 export function closeCall() {
   endCall();
   root.classList.remove("is-open"); root.setAttribute("aria-hidden", "true");
-  document.getElementById("dock").classList.remove("is-hidden");
   cancelAnimationFrame(raf);
-  visibility();
   const origin = trigger; trigger = null;
-  if (!$("#wa")?.classList.contains("is-open") && origin?.isConnected) (origin.closest("[hidden]") ? dock.querySelector("[data-open-call]") : origin)?.focus({ preventScroll: true });
+  if (origin?.isConnected) origin.focus({ preventScroll: true });
 }
 
 export function initVoice() {
-  initMascot();
+  initLauncherRig();
+  if (art.complete && art.naturalWidth) initRig();
+  else art.addEventListener("load", initRig, { once: true });
   mainBtn.addEventListener("click", () => (phase === "idle" ? startCall() : endCall()));
   muteBtn.addEventListener("click", () => {
     muted = !muted;

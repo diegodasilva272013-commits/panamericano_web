@@ -58,7 +58,7 @@ class StickyGridScroll {
   }
   gridRevealTimeline(columns = this.columns) {
     const tl = gsap.timeline();
-    const wh = window.innerHeight;
+    const wh = $("#site-viewport").clientHeight;
     const dy = wh - (wh - this.grid.offsetHeight) / 2;
     columns.forEach((col, i) => {
       const fromTop = i % 2 === 0;
@@ -91,7 +91,8 @@ class StickyGridScroll {
 }
 
 function initSmoothScrolling() {
-  lenis = new Lenis({ lerp: 0.08, wheelMultiplier: 1.2 });
+  if (reduce) return;
+  lenis = new Lenis({ wrapper: $("#site-viewport"), content: $("#site-scroll-content"), lerp: 0.08, wheelMultiplier: 1.2 });
   lenis.on("scroll", ScrollTrigger.update);
   gsap.ticker.add((t) => lenis.raf(t * 1000));
   gsap.ticker.lagSmoothing(0);
@@ -101,10 +102,10 @@ function initSmoothScrolling() {
     const target = document.querySelector(a.getAttribute("href"));
     if (!target) return;
     e.preventDefault();
-    lenis.scrollTo(target, { offset: -40, duration: 1.4 });
+    lenis.scrollTo(target, { offset: 0, duration: 1.4 });
   });
 }
-const goTo = (sel) => lenis ? lenis.scrollTo(sel, { offset: -40, duration: 1.4 }) : document.querySelector(sel)?.scrollIntoView({ behavior: "smooth" });
+const goTo = (sel) => lenis ? lenis.scrollTo(sel, { offset: 0, duration: 1.4 }) : document.querySelector(sel)?.scrollIntoView({ behavior: reduce ? "instant" : "smooth" });
 
 /* ---------- Contenido dinámico ---------- */
 
@@ -165,19 +166,7 @@ function initMotion() {
   }
 }
 
-function initDock() {
-  const dock = $("#dock");
-  let inBook = false, idle = 0;
-  const sync = () => dock.classList.toggle("is-away", inBook || dock.dataset.moving === "1");
-  const zones = { "#reservar": false, "#viaje": false };
-  Object.keys(zones).forEach((id) => ScrollTrigger.create({ trigger: id, start: "top 70%", end: "bottom 30%", onToggle: (s) => { zones[id] = s.isActive; inBook = Object.values(zones).some(Boolean); sync(); } }));
-  // se aparta mientras bajás y vuelve cuando frenás o subís
-  lenis?.on("scroll", ({ velocity, scroll }) => {
-    if (scroll < 120) { dock.dataset.moving = "0"; return sync(); }
-    dock.dataset.moving = velocity > 1.2 ? "1" : "0";
-    sync(); clearTimeout(idle); idle = setTimeout(() => { dock.dataset.moving = "0"; sync(); }, 700);
-  });
-  // nav clara sobre las secciones crema
+function initNavPalette() {
   ScrollTrigger.create({ trigger: ".swoosh", start: "top 64px", end: "max", onUpdate: (st) => $("#nav").classList.toggle("is-light", st.progress > 0) });
 }
 
@@ -217,18 +206,19 @@ export function startApp() {
     // tanda 2: scroll suave, efectos y animaciones
     later(() => {
       initSmoothScrolling();
-      let grid = new StickyGridScroll();
+      let grid = reduce ? null : new StickyGridScroll();
       let rz = 0, lastW = innerWidth, lastH = innerHeight;
       addEventListener("resize", () => {
         clearTimeout(rz);
         rz = setTimeout(() => {
           if (Math.abs(innerWidth - lastW) < 2 && Math.abs(innerHeight - lastH) < 60) return; // la barra del navegador en celular no cuenta
           lastW = innerWidth; lastH = innerHeight;
-          grid.destroy(); grid = new StickyGridScroll(); ScrollTrigger.refresh();
+          if (grid) { grid.destroy(); grid = new StickyGridScroll(); }
+          ScrollTrigger.refresh();
         }, 250);
       });
       initMotion();
-      initDock();
+      initNavPalette();
       initJourney(reduce);
       ScrollTrigger.refresh();
     });
