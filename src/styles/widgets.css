@@ -74,19 +74,17 @@
 .pan-shell{--mascot-space:calc(78px + env(safe-area-inset-bottom));height:100vh;height:100svh;display:grid;grid-template-rows:minmax(0,1fr) var(--mascot-space);overflow:hidden}
 .site-viewport{min-height:0;overflow:auto;overscroll-behavior-y:contain;scroll-padding-top:calc(var(--nav-h) + 12px)}
 .site-viewport:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.mascot-berth{display:flex;align-items:center;justify-content:flex-end;padding:0 clamp(14px,3vw,32px) env(safe-area-inset-bottom);background:#050505;color:var(--text)}
+.mascot-berth{display:flex;align-items:center;justify-content:center;padding:0 clamp(14px,3vw,32px) env(safe-area-inset-bottom);background:#050505;color:var(--text)}
 .pan-shell:has(.nav.is-light) .mascot-berth{background:var(--paper);color:var(--paper-ink)}
 /* Silueta sin fondo, sin borde y sin otro botón flotante. */
-.voice-mascot{display:inline-flex;align-items:center;gap:5px;flex:none;background:none;color:inherit;min-height:60px;padding:0 3px;font:700 12px var(--font-text);line-height:1;white-space:nowrap;outline-offset:2px}
-.voice-mascot img{width:75px;height:75px;object-fit:contain;transform-origin:50% 95%;animation:mascot-greet 13s ease-in-out infinite}
-.voice-mascot span{border-bottom:1px solid currentColor;padding-bottom:2px}
-.voice-mascot:hover span{color:var(--accent)}
+.voice-mascot{position:relative;isolation:isolate;display:grid;place-items:center;flex:none;background:none;color:inherit;min-height:68px;min-width:76px;padding:0;line-height:1;outline-offset:2px;cursor:pointer}
+.voice-mascot img{width:75px;height:75px;object-fit:contain;transform-origin:50% 95%;animation:mascot-greet 11s ease-in-out infinite}
+.voice-mascot::before{content:"";position:absolute;z-index:-1;bottom:4px;width:42px;height:9px;border-radius:50%;background:radial-gradient(ellipse,rgba(45,28,22,.62),transparent 70%);pointer-events:none}
 .voice-mascot:focus-visible{outline:2px solid var(--accent);border-radius:6px}
-@keyframes mascot-greet{0%,91%,100%{transform:none}94%{transform:rotate(-3deg) translateY(-2px)}97%{transform:rotate(2deg) translateY(-1px)}}
+@keyframes mascot-greet{0%,6%,16%,100%{transform:none}9%{transform:rotate(-3deg) translateY(-2px)}12%{transform:rotate(2deg) translateY(-1px)}}
 @media(max-width:860px){
   .pan-shell{--mascot-space:calc(78px + env(safe-area-inset-bottom))}
   .voice-mascot img{width:74px;height:74px}
-  .voice-mascot span{font-size:11px}
 }
 @media(max-height:590px){.orb{width:min(235px,54vw,40dvh)}.call__inner{padding-block:12px}.ctl__ico{width:52px;height:52px}}
 @media(prefers-reduced-motion:reduce){.voice-mascot img{animation:none}.orb__core{transform:none}}
