@@ -36,7 +36,9 @@
   <link rel="stylesheet" href="/src/styles/widgets.css" />
   <script>document.documentElement.className = 'js';</script>
 </head>
-<body class="loading">
+<body class="loading pan-shell">
+  <div class="site-viewport" id="site-viewport" tabindex="0" aria-label="Contenido de Panamericano">
+  <div id="site-scroll-content">
 
   <header class="nav" id="nav">
     <a class="nav__brand" href="#top" aria-label="Panamericano Bus, inicio">
@@ -52,9 +54,7 @@
     </nav>
     <a class="nav__envivo" href="/envivo"><span aria-hidden="true"></span>En vivo</a>
     <a class="nav__book" href="#reservar" data-t="nav.reservar">Reservar</a>
-    <button class="nav__call" type="button" data-open-call>
-      <span class="nav__call-dot" aria-hidden="true"></span>Llamar
-    </button>
+
   </header>
 
   <main id="top">
@@ -273,27 +273,16 @@
       <p class="foot__small" data-site="footerNote">Transporte de pasajeros en Jujuy. Operamos todos los días, incluidos feriados. Sitio de demostración.</p>
     </footer>
   </main>
-
-  <!-- DOCK DE CONTACTO -->
-  <div class="dock" id="dock">
-    <button class="dock__btn dock__btn--wa" type="button" data-open-wa aria-label="Abrir chat de WhatsApp"><span class="dock__lbl">WhatsApp</span>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.04 2a9.9 9.9 0 0 0-8.5 14.9L2 22l5.25-1.38A9.9 9.9 0 1 0 12.04 2Zm0 1.8a8.1 8.1 0 1 1-4.28 15l-.3-.18-3.12.82.83-3.04-.2-.31A8.1 8.1 0 0 1 12.04 3.8Zm-3.2 3.9c-.16 0-.42.06-.64.3-.22.25-.84.82-.84 2 0 1.2.86 2.35.98 2.5.12.17 1.7 2.7 4.18 3.67 2.06.8 2.48.65 2.93.6.45-.04 1.44-.59 1.64-1.16.2-.57.2-1.06.14-1.16-.06-.1-.22-.16-.46-.28-.25-.12-1.44-.71-1.66-.79-.22-.08-.39-.12-.55.12-.16.25-.63.79-.77.95-.14.16-.28.18-.52.06-.25-.12-1.03-.38-1.96-1.2-.73-.65-1.22-1.45-1.36-1.7-.14-.24-.02-.37.1-.5l.37-.43c.12-.14.16-.24.24-.4.08-.17.04-.31-.02-.43-.06-.12-.54-1.32-.75-1.8-.2-.47-.4-.4-.55-.41h-.47Z"/></svg>
-    </button>
-    <button class="dock__btn dock__btn--call" type="button" data-open-call aria-label="Llamar al asistente de voz"><span class="dock__lbl">Llamar</span>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25c1.1.37 2.3.57 3.6.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1l-2.22 2.2Z"/></svg>
+  </div>
+  </div>
+  <div class="mascot-berth">
+    <button class="voice-mascot" id="voice-mascot" type="button" data-open-call aria-controls="call" aria-haspopup="dialog" aria-label="Hablar con el agente" title="Hablar con el agente">
+      <img src="/panamericano-mascota.webp" width="1254" height="1254" alt="" decoding="async">
+      <canvas class="mascot-rig-launcher" width="384" height="384" aria-hidden="true" hidden></canvas>
+      <span class="mascot-bubble" aria-hidden="true">¿Precisás una mano?</span>
     </button>
   </div>
 
-  <aside class="voice-mascot" id="voice-mascot" aria-label="Asistente de Panamericano" hidden>
-    <button class="voice-mascot__talk" type="button" data-open-call aria-controls="call">
-      <img src="/panamericano-mascota.webp" width="48" height="48" alt="" decoding="async">
-      <span>Hablar con el agente</span>
-    </button>
-    <div class="voice-mascot__actions">
-      <button type="button" data-mascot-side aria-label="Mover el asistente a la izquierda" title="Cambiar de lado">⇄</button>
-      <button type="button" data-mascot-hide aria-label="Minimizar el asistente" title="Minimizar">−</button>
-    </div>
-  </aside>
 
   <!-- LLAMADA VIP -->
   <section class="call" id="call" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Llamada con el asistente de Panamericano">
@@ -306,10 +295,13 @@
         <p class="call__status" id="call-status" role="status">Listo para llamar</p>
       </div>
       <div class="orb" id="orb" aria-hidden="true">
-        <canvas id="orb-canvas" width="640" height="640"></canvas>
-        <div class="orb__core"><img src="/panamericano-mascota.webp" width="180" height="180" alt="" decoding="async"></div>
+
+        <div class="orb__core">
+          <img id="mascot-source" src="/panamericano-mascota.webp" width="1254" height="1254" alt="" decoding="async">
+          <canvas id="mascot-face" width="720" height="720" hidden></canvas>
+        </div>
       </div>
-      <p class="call__hint" id="call-hint">Consultá horarios, destinos y reservas hablando.</p>
+      <p class="call__hint" id="call-hint" aria-live="polite">Consultá horarios, destinos y reservas hablando.</p>
       <div class="call__controls">
         <button class="ctl" type="button" id="call-mute" disabled aria-pressed="false">
           <span class="ctl__ico"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2Z"/></svg></span>
@@ -319,10 +311,7 @@
           <span class="ctl__ico"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25c1.1.37 2.3.57 3.6.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1l-2.22 2.2Z"/></svg></span>
           <span class="ctl__txt">Llamar</span>
         </button>
-        <button class="ctl" type="button" data-open-wa data-close-call>
-          <span class="ctl__ico"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 4h16v12H7.2L4 19.2V4Z"/></svg></span>
-          <span class="ctl__txt">Mensaje</span>
-        </button>
+
       </div>
     </div>
   </section>
