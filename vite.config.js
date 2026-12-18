@@ -21,6 +21,6 @@ export default {
     adminRoute(),
   ],
   build: {
-    rollupOptions: { input: { main: resolve(import.meta.dirname, "index.html"), admin: resolve(import.meta.dirname, "admin.html"), erp: resolve(import.meta.dirname, "erp.html"), envivo: resolve(import.meta.dirname, "envivo.html"), boleteria: resolve(import.meta.dirname, "boleteria.html"), guarda: resolve(import.meta.dirname, "guarda.html"), verificar: resolve(import.meta.dirname, "verificar.html"), entrar: resolve(import.meta.dirname, "entrar.html") } },
+    rollupOptions: { output: { assetFileNames: asset => asset.names?.includes("spa.traineddata.gz") ? "assets/modelos/spa.traineddata.gz" : "assets/[name]-[hash][extname]" }, input: { main: resolve(import.meta.dirname, "index.html"), admin: resolve(import.meta.dirname, "admin.html"), erp: resolve(import.meta.dirname, "erp.html"), envivo: resolve(import.meta.dirname, "envivo.html"), boleteria: resolve(import.meta.dirname, "boleteria.html"), guarda: resolve(import.meta.dirname, "guarda.html"), verificar: resolve(import.meta.dirname, "verificar.html"), entrar: resolve(import.meta.dirname, "entrar.html") } },
   },
 };

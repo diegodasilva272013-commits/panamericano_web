@@ -1,3 +1,4 @@
+import { scheduleImportTool } from "./horarios-import-ui.js";
 import { h, field, check, group, groupAside, listEditor, imageField, confirmBox, toast, icon, undoToast, hooks, plainErr } from "./ui.js";
 import { listHistory, withDefaults, bookingSummary } from "./api.js";
 import { parseMapRef } from "../scripts/data.js";
@@ -455,6 +456,7 @@ function routesSection({ draft, dirty: baseDirty, rerender }) {
   const stopsDl = h("datalist", { id: "stops-dl" }, placeList(draft).map((p) => h("option", { value: p })));
   return h("div", { class: "stack" }, dl, stopsDl,
     h("p", { class: "hint" }, "Si el coche ya está cargado, no dupliques el servicio: completá la localidad en «Horario de paso por salida», dentro de «Datos del servicio». Perico antes de Jujuy se carga en el mismo viaje. Si es un coche que realmente nace en otro origen, usá «Agregar servicio» y completá «Sale desde». Los horarios visibles respetan «En la web», los servicios retirados y la regla de directos."),
+    scheduleImportTool({ routes, dirty, rerender, commitPendingEdit }),
     groupAside("Tus servicios", `${routes.length} servicios, ${routes.reduce((n, r) => n + (r.times?.length || 0), 0)} salidas por día. Buscá el servicio y tocá una hora para cambiarla.`, board.el, h("div", { class: "svc__tools" }, filter, bulk), list));
 }
 

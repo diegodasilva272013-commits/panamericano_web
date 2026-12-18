@@ -736,3 +736,17 @@ kbd{font:600 11px var(--f-text);padding:3px 7px;border-radius:6px;background:rgb
 .stopinfo:first-of-type{border-top:0;padding-top:4px}
 .stopinfo__t{margin:0 0 10px;font:700 17px/1.2 var(--f-display, inherit);letter-spacing:-.01em}
 @media (max-width:720px){.stopinfo .grid2{grid-template-columns:1fr}}
+
+/* Importar horarios: separa la lectura y la revisión de la publicación. */
+.schedule-import__body { padding: 0 14px 14px; }
+.schedule-import__view, .schedule-import__warnings { display: grid; gap: .65rem; }
+.schedule-import__view h4 { margin: .5rem 0 0; overflow-wrap: anywhere; }
+.schedule-import__example { justify-self: start; }
+.schedule-import__warnings { margin: .5rem 0; padding: 0 1.4rem; overflow-wrap: anywhere; max-height: 15rem; overflow: auto; }
+.schedule-import__table { overflow: auto; max-height: 26rem; border: 1px solid var(--line, #39434c); border-radius: .5rem; }
+.schedule-import__table table { border-collapse: collapse; width: 100%; min-width: 47rem; font-size: .875rem; }
+.schedule-import__table th, .schedule-import__table td { padding: .6rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line, #39434c); }
+.schedule-import__table th small { display: block; font-weight: normal; }
+.schedule-import__actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.schedule-import__direct { display: flex; align-items: flex-start; gap: .65rem; }
+.schedule-import__direct input { flex: 0 0 auto; }
