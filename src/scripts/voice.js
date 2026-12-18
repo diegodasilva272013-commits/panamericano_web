@@ -1,4 +1,5 @@
 import { AGENT_ID } from "./data.js";
+import { createMascotRig, mascotPose } from "./mascot-rig.js";
 
 // La libreria de la llamada pesa bastante: se baja recien al abrir el panel de llamada, no al cargar la pagina.
 let sdkPromise;
@@ -13,83 +14,41 @@ const muteBtn = $("#call-mute");
 const orb = $("#orb");
 const face = $("#mascot-face");
 const art = $("#mascot-source");
-const ctx = face.getContext("2d");
-const dockFace = $("#mascot-idle-face");
-const dockArt = $("#voice-mascot img");
-const dockCtx = dockFace?.getContext("2d");
-const bubble = $("#mascot-bubble");
-const bubbleCopy = bubble?.querySelector("span");
-const dockLines = ["¿Precisás algo?", "¿Querés saber algún horario?", "Te ayudo a reservar.", "Tocame para hablar."];
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 let trigger = null;
-const mascotButton = $("#voice-mascot");
-let dockStart = 0, dockLastFrame = 0, callLastPose = -1, dockLastPose = -1;
-let sprite = null, callPatch = null, dockPatch = null;
-const mouth = { x: 188, y: 218, w: 122, h: 108 };
-const deformation = new Float32Array(mouth.w * mouth.h);
+let callRig;
+let lastFace = 0, callAt = 0;
 
 function initRig() {
-  // Un único dibujo. Se deforma la zona de la mandíbula sin tocar la gorra.
-  const size = face.width;
-  const src = document.createElement("canvas"); src.width = src.height = size;
-  const sourceCtx = src.getContext("2d", { willReadFrequently: true });
-  if (!sourceCtx || !ctx || !dockCtx) return;
-  sourceCtx.drawImage(art, 0, 0, size, size);
-  sprite = sourceCtx.getImageData(0, 0, size, size);
-  callPatch = ctx.createImageData(mouth.w, mouth.h);
-  dockPatch = dockCtx.createImageData(mouth.w, mouth.h);
-  for (let y = 0; y < mouth.h; y++) for (let x = 0; x < mouth.w; x++) {
-    deformation[y * mouth.w + x] = Math.sin(x / mouth.w * Math.PI) ** 1.4 * Math.sin(y / mouth.h * Math.PI) * .58 * (mouth.y + y - 226);
+  try { callRig = createMascotRig(face, art, { size: 720 }); } catch {}
+  if (callRig) {
+    face.hidden = false;
+    art.hidden = true;
   }
-  ctx.putImageData(sprite, 0, 0);
-  dockCtx.putImageData(sprite, 0, 0);
-  face.hidden = false;
-  art.hidden = true;
-  dockFace.hidden = false;
-  dockArt.hidden = true;
-  paintPose(.24);
-  paintDockPose(.24);
 }
 
-function deformMouth(context, patch, opened) {
-  for (let y = 0; y < mouth.h; y++) for (let x = 0; x < mouth.w; x++) {
-    const dest = (y * mouth.w + x) * 4;
-    const sy = Math.max(mouth.y, Math.min(mouth.y + mouth.h - 1, mouth.y + y + deformation[dest / 4] * (1 - opened)));
-    const row = Math.floor(sy), frac = sy - row;
-    const a = (row * sprite.width + mouth.x + x) * 4, b = a + sprite.width * 4;
-    for (let c = 0; c < 4; c++) patch.data[dest + c] = sprite.data[a + c] + (sprite.data[b + c] - sprite.data[a + c]) * frac;
-  }
-  context.putImageData(patch, mouth.x, mouth.y);
-}
-function paintPose(value) {
-  if (!sprite || Math.abs(value - callLastPose) < .012) return;
-  deformMouth(ctx, callPatch, value); callLastPose = value;
-}
-function paintDockPose(value) {
-  if (!sprite || Math.abs(value - dockLastPose) < .018) return;
-  deformMouth(dockCtx, dockPatch, value); dockLastPose = value;
-}
-function drawDock(now) {
-  requestAnimationFrame(drawDock);
-  if (document.hidden || now - dockLastFrame < 29) return;
-  dockLastFrame = now;
-  const elapsed = Math.max(0, now - dockStart);
-  const slot = Math.floor(elapsed / 6100) % dockLines.length;
-  const within = elapsed % 6100;
-  const open = root.classList.contains("is-open");
-  const reduced = reducedMotion.matches;
-  const show = !open && (reduced || within < 4400);
-  const mime = show && !reduced && within < 2100;
-  if (bubble && bubbleCopy) {
-    bubble.classList.toggle("is-speaking", show);
-    const copy = dockLines[reduced ? 0 : slot];
-    if (bubbleCopy.textContent !== copy) bubbleCopy.textContent = copy;
-  }
-  mascotButton?.classList.toggle("is-miming", mime);
-  // Movimientos continuos, con aceleración suave y una pausa al terminar la frase.
-  const envelope = Math.max(0, Math.min(1, within / 172, (2060 - within) / 290));
-  const a = .53 + .26 * Math.sin(within / 87) + .18 * Math.sin(within / 43 + .5);
-  paintDockPose(mime ? .24 + Math.max(0, a) * envelope * .75 : .24);
+function initLauncherRig() {
+  const launcher = $("#voice-mascot");
+  const image = launcher.querySelector("img");
+  const canvas = launcher.querySelector("canvas");
+  const setup = () => {
+    let paint;
+    try { paint = createMascotRig(canvas, image, { size: 384 }); } catch {}
+    if (!paint) return;
+    canvas.hidden = false;
+    image.hidden = true;
+    let lastTime = 0;
+    const started = performance.now();
+    function idle(now) {
+      requestAnimationFrame(idle);
+      if (document.hidden || root.classList.contains("is-open") || now - lastTime < 40) return;
+      lastTime = now;
+      paint(reducedMotion.matches ? { mouth: -1 } : mascotPose(now - started));
+    }
+    requestAnimationFrame(idle);
+  };
+  if (image.complete && image.naturalWidth) setup();
+  else image.addEventListener("load", setup, { once: true });
 }
 
 let convo = null;
@@ -131,20 +90,22 @@ function startRing() {
 }
 const stopRing = () => clearInterval(ringTimer);
 
-/* Mandíbula ligada al volumen de SALIDA real y solo durante speaking.
-   Es una visualización de voz, no una sincronización fonética. */
-function draw() {
+/* Mandíbula ligada al volumen de salida; no se infieren fonemas. */
+function draw(now = performance.now()) {
   raf = requestAnimationFrame(draw);
+  if (now - lastFace < 35) return;
+  lastFace = now;
+  if (!callRig) return;
   const accessible = reducedMotion.matches;
-  let target = 0;
   const speaking = phase === "live" && mode === "speaking";
+  let target = 0;
   if (speaking && convo && !accessible) {
     try { target = Math.max(0, Math.min(1, Number(convo.getOutputVolume()) || 0)); } catch {}
   }
   lvl = accessible || !speaking ? 0 : lvl + (target - lvl) * (target > lvl ? .38 : .24);
-  paintPose(!accessible && speaking ? Math.min(1, .24 + Math.sqrt(lvl) * 1.05) : .24);
-  orb.style.setProperty("--mascot-shift", `${-Math.min(4, lvl * 16)}px`);
-  orb.style.setProperty("--mascot-tilt", `${lvl > .012 ? Math.sin(performance.now() / 132) * Math.min(1.5, lvl * 10) : 0}deg`);
+  const pose = accessible ? { mouth: -1 } : mascotPose(now - callAt);
+  if (speaking && !accessible) pose.mouth = Math.min(1, .07 + Math.sqrt(lvl) * 1.65);
+  callRig(pose);
 }
 
 function setPhase(p) {
@@ -227,7 +188,7 @@ export function openCall(origin = document.activeElement) {
   trigger = origin;
   sdk().catch(() => {}); // precarga mientras se muestra el panel
   root.classList.add("is-open"); root.setAttribute("aria-hidden", "false");
-  cancelAnimationFrame(raf); draw();
+  callAt = performance.now(); cancelAnimationFrame(raf); draw();
   requestAnimationFrame(() => { if (root.classList.contains("is-open")) mainBtn.focus({ preventScroll: true }); });
 }
 export function closeCall() {
@@ -239,8 +200,7 @@ export function closeCall() {
 }
 
 export function initVoice() {
-  dockStart = performance.now();
-  drawDock(dockStart);
+  initLauncherRig();
   if (art.complete && art.naturalWidth) initRig();
   else art.addEventListener("load", initRig, { once: true });
   mainBtn.addEventListener("click", () => (phase === "idle" ? startCall() : endCall()));
