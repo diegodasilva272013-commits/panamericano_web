@@ -89,3 +89,31 @@
 @media(max-width:700px){
   .wa{left:0;right:0;bottom:0;width:100%;max-height:82svh;border-radius:var(--r) var(--r) 0 0}
 }
+
+/* Mascota: la esquina se cambia con un botón de teclado/táctil, sin arrastre fuera de pantalla. */
+.voice-mascot{position:fixed;right:clamp(14px,2vw,28px);bottom:calc(152px + env(safe-area-inset-bottom));z-index:990;max-width:calc(100vw - 28px);color:#fff;background:#171513;border:1px solid #51483d;border-radius:14px;box-shadow:0 10px 30px #0008}
+.voice-mascot[hidden]{display:none}
+.voice-mascot.is-left{right:auto;left:clamp(14px,2vw,28px)}
+.voice-mascot__talk{display:flex;align-items:center;gap:8px;padding:6px 8px;width:100%;min-height:52px;font-weight:700;text-align:left}
+.voice-mascot__talk img{width:42px;height:42px;object-fit:contain;border-radius:9px}
+.voice-mascot__actions{display:flex;justify-content:flex-end;border-top:1px solid #51483d}
+.voice-mascot__actions button{width:44px;height:44px;font-size:18px;line-height:1}
+.voice-mascot button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.voice-mascot button:hover{background:#fff1}
+.orb__core{width:61%;background:#fff;overflow:hidden;transform:translateY(var(--mascot-shift,0)) rotate(var(--mascot-tilt,0deg));transition:transform .08s linear}
+.orb__core img{width:92%;height:92%;object-fit:contain}
+.call.is-ringing .orb__core{animation:none}
+@media(max-width:700px){
+  .voice-mascot{bottom:calc(80px + env(safe-area-inset-bottom))}
+  .voice-mascot__talk{font-size:13px}
+}
+@media(max-height:590px){
+  .orb{width:min(190px,45vw,34dvh)}
+  .call__inner{padding-block:12px}
+  .ctl__ico{width:52px;height:52px}
+}
+@media(prefers-reduced-motion:reduce){
+  .orb__core,.call,.call__inner{transition:none}
+  .orb__core{transform:none}
+  .orb canvas{display:none}
+}
