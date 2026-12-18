@@ -119,7 +119,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) poll
 const statusEl = h("span", { class: "top__live", role: "status" }, h("i"), h("span", {}, "Conectando"));
 const shell = h("div", { class: "ev" },
   h("header", { class: "top" },
-    h("a", { class: "top__brand", href: "/", "aria-label": "Panamericano, ir a la web" }, h("img", { src: "/img/logo-panamericano-sm.webp", width: 360, height: 252, alt: "Panamericano de Jujuy S.A." })),
+    h("a", { class: "top__brand", href: "/", "aria-label": "Panamericano, ir a la web" }, h("img", { src: "/img/logo-panamericano-vector.svg", width: 360, height: 252, alt: "Panamericano de Jujuy S.A." })),
     h("span", { class: "top__title" }, "En vivo"), statusEl),
   h("p", { class: "simbar", hidden: true, role: "note" }, h("b", {}, "Simulación"), " · Los coches se mueven según el horario real de la Ruta 9. Los GPS todavía no están conectados: así se va a ver."),
   h("main", { class: "page", id: "main" }));
