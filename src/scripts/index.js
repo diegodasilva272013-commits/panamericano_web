@@ -1,3 +1,4 @@
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { HERO, esc } from "./data.js";
 import { loadContent, applyTexts, applyPoster } from "./content.js";
 import { initHeroScroll } from "./hero-scroll.js";
@@ -6,6 +7,8 @@ import { initHeroScroll } from "./hero-scroll.js";
 // vive en app.js y se descarga y arma despues de soltar la pantalla de carga.
 // Todo el contenido editable (textos, horarios, imagenes, hero) llega desde la base y se edita en /admin.
 const $ = (s) => document.querySelector(s);
+// Scroll within the space not occupied by the persistent mascot.
+ScrollTrigger.defaults({ scroller: document.getElementById("site-viewport") });
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // solo enlaces seguros en los botones editables

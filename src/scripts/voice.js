@@ -1,4 +1,6 @@
 import { AGENT_ID } from "./data.js";
+import { createMascotRig, mascotPose } from "./mascot-rig.js";
+import { createMascotPuppet, greetingPose } from "./mascot-puppet.js";
 
 // La libreria de la llamada pesa bastante: se baja recien al abrir el panel de llamada, no al cargar la pagina.
 let sdkPromise;
@@ -10,43 +12,84 @@ const statusEl = $("#call-status");
 const hintEl = $("#call-hint");
 const mainBtn = $("#call-main");
 const muteBtn = $("#call-mute");
-const orb = $("#orb");
-const canvas = $("#orb-canvas");
-const mascot = $("#voice-mascot");
-const dock = $("#dock");
+const face = $("#mascot-face");
+const art = $("#mascot-source");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 let trigger = null;
-let minimized = false;
-let overBooking = false;
+let callRig;
+let lastFace = 0, speakingAt = 0;
+let alignment = [], alignmentEnd = 0, alignedSpeak = false;
+const lipFor = (letter) => {
+  if (!letter.trim() || /[,.!?¡¿]/.test(letter)) return .22;
+  if (/[bmp]/i.test(letter)) return .18;
+  if (/[aoáó]/i.test(letter)) return 1;
+  if (/[eéií]/i.test(letter)) return .68;
+  if (/[uú]/i.test(letter)) return .54;
+  return .43;
+};
 
-function visibility() {
-  const blocked = dock.classList.contains("is-away") || dock.classList.contains("is-hidden") ||
-    root.classList.contains("is-open") || $("#wa")?.classList.contains("is-open") ||
-    document.querySelector("dialog[open], .modal.is-open, [role=dialog][aria-hidden=false]");
-  mascot.hidden = Boolean(minimized || overBooking || blocked);
-}
-
-function initMascot() {
-  const side = $("[data-mascot-side]");
-  side.addEventListener("click", () => {
-    const left = mascot.classList.toggle("is-left");
-    side.setAttribute("aria-label", left ? "Mover el asistente a la derecha" : "Mover el asistente a la izquierda");
-  });
-  $("[data-mascot-hide]").addEventListener("click", () => {
-    minimized = true;
-    visibility();
-    dock.querySelector("[data-open-call]")?.focus();
-  });
-  // El acceso «Llamar» del dock sigue disponible y restaura la mascota al cerrar.
-  if ("IntersectionObserver" in window && $("#book")) {
-    new IntersectionObserver(([entry]) => { overBooking = entry.isIntersecting; visibility(); },
-      { rootMargin: "-14% 0px -16% 0px" }).observe($("#book"));
+let loadingPuppet = false;
+async function initRig() {
+  if (callRig || loadingPuppet || !art?.naturalWidth) return;
+  loadingPuppet = true;
+  const sheet = new Image();
+  sheet.src = "/panamericano-piezas.png";
+  try { await sheet.decode(); } catch {}
+  try { callRig = createMascotPuppet(face, art, sheet); callRig?.(); } catch {}
+  loadingPuppet = false;
+  if (callRig) {
+    face.hidden = false;
+    art.hidden = true;
   }
-  const watcher = new MutationObserver(visibility);
-  for (const el of [dock, root, $("#wa")].filter(Boolean)) watcher.observe(el, { attributes: true, attributeFilter: ["class"] });
-  visibility();
 }
-const ctx = canvas.getContext("2d");
+
+function initLauncherRig() {
+  const launcher = $("#voice-mascot");
+  if (!launcher) return;
+  const bubble = launcher.querySelector(".mascot-bubble");
+  const messages = ["¿Precisás una mano?", "¿Querés saber un horario?", "Te ayudo con tu reserva."];
+  let currentLine = 0;
+  const image = launcher.querySelector("img");
+  const canvas = launcher.querySelector("canvas");
+  const setup = () => {
+    let paint;
+    try { paint = createMascotRig(canvas, image, { size: 384 }); } catch {}
+    if (!paint) return;
+    canvas.hidden = false;
+    image.hidden = true;
+    let lastTime = 0;
+    const started = performance.now();
+    function idle(now) {
+      requestAnimationFrame(idle);
+      if (document.hidden || root.classList.contains("is-open") || now - lastTime < 40) return;
+      lastTime = now;
+      if (reducedMotion.matches) {
+        bubble.classList.remove("is-paused");
+        bubble.textContent = messages[0];
+        currentLine = 0;
+        paint({ mouth: -1 });
+        return;
+      }
+      const elapsed = now - started;
+      const cycle = elapsed % 8200;
+      const phrase = Math.floor(elapsed / 8200) % messages.length;
+      const showing = cycle < 7410;
+      bubble.classList.toggle("is-paused", !showing);
+      if (phrase !== currentLine) {
+        currentLine = phrase;
+        bubble.textContent = messages[phrase];
+      }
+      const pose = mascotPose(elapsed);
+      if (cycle > 160 && cycle < 5950) {
+        pose.mouth = .13 + .45 * Math.abs(Math.sin(cycle / 94)) * (.6 + .4 * Math.sin(cycle / 211) ** 2);
+      }
+      paint(pose);
+    }
+    requestAnimationFrame(idle);
+  };
+  if (image.complete && image.naturalWidth) setup();
+  else image.addEventListener("load", setup, { once: true });
+}
 
 let convo = null;
 let phase = "idle"; // idle | ringing | live
@@ -87,36 +130,32 @@ function startRing() {
 }
 const stopRing = () => clearInterval(ringTimer);
 
-/* orbe reactivo */
-function draw() {
+/* Mandíbula ligada al volumen de salida; no se infieren fonemas. */
+function draw(now = performance.now()) {
   raf = requestAnimationFrame(draw);
-  const w = canvas.width, c = w / 2, time = performance.now() / 1000;
-  let target = 0;
+  if (now - lastFace < 35) return;
+  lastFace = now;
+  if (!callRig) return;
+  const accessible = reducedMotion.matches;
   const speaking = phase === "live" && mode === "speaking";
-  if (speaking && convo && !reducedMotion.matches) {
+  let target = 0;
+  if (speaking && convo && !accessible) {
     try { target = Math.max(0, Math.min(1, Number(convo.getOutputVolume()) || 0)); } catch {}
   }
-  if (reducedMotion.matches || !speaking) lvl = 0;
-  else lvl += (target - lvl) * 0.22;
-  orb.style.setProperty("--mascot-shift", `${-Math.min(7, lvl * 24)}px`);
-  orb.style.setProperty("--mascot-tilt", `${lvl > .012 ? Math.sin(time * 14) * Math.min(2.5, lvl * 18) : 0}deg`);
-
-  ctx.clearRect(0, 0, w, w);
-  if (reducedMotion.matches || lvl < .012) return;
-  const N = 96, base = w * 0.2;
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2;
-    const wob = 0.5 + 0.5 * Math.sin(a * 5 + time * 2.4) * Math.cos(a * 3 - time * 1.7);
-    const len = w * (0.02 + lvl * 0.16 * (0.35 + wob));
-    const r1 = base + w * 0.06, r2 = r1 + len;
-    ctx.strokeStyle = `rgba(244,180,0,${0.35 + 0.65 * Math.min(1, lvl * 3) * (0.5 + wob / 2)})`;
-    ctx.lineWidth = 3.2; ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1);
-    ctx.lineTo(c + Math.cos(a) * r2, c + Math.sin(a) * r2);
-    ctx.stroke();
+  lvl = accessible || !speaking ? 0 : lvl + (target - lvl) * (target > lvl ? .38 : .24);
+  if (accessible || !speaking) { callRig(); return; }
+  const t = now - speakingAt;
+  const voice = Math.min(1, Math.sqrt(lvl) * 2.8);
+  const beat = .48 + .52 * Math.sin(t/43) ** 2;
+  const at = Math.max(0, t - 35);
+  while(alignment.length > 2 && alignment[1].at < at - 20) alignment.shift();
+  const current = alignment[0], next = alignment[1];
+  let mouth;
+  if (current && at > current.at - 36 && at < current.end + 44) {
+    const i = next ? Math.max(0, Math.min(1, (at - next.at + 42) / 65)) : 0;
+    mouth = current.open + i * ((next?.open ?? current.open) - current.open);
   }
-
+  callRig(greetingPose(t, voice * beat, mouth));
 }
 
 function setPhase(p) {
@@ -131,6 +170,7 @@ function setPhase(p) {
 async function startCall() {
   const attempt = ++attemptId;
   setPhase("ringing");
+  alignment = []; alignmentEnd = 0; alignedSpeak = false;
   statusEl.textContent = "Llamando…";
   hintEl.textContent = "Conectando con el asistente de Panamericano.";
   startRing();
@@ -156,8 +196,24 @@ async function startCall() {
     },
     onModeChange: ({ mode: m }) => {
       if (attempt !== attemptId) return;
+      if (m === "speaking" && mode !== m) speakingAt = performance.now();
+      if (m !== "speaking") { alignment = []; alignmentEnd = 0; alignedSpeak = false; }
       mode = m;
       statusEl.textContent = m === "speaking" ? "Hablando…" : `En llamada · ${fmt(Math.round((Date.now() - t0) / 1000))}`;
+    },
+    onAudioAlignment: (event) => {
+      if (attempt !== attemptId || !event?.chars?.length) return;
+      const ch = event.chars, times = event.char_start_times_ms, durations = event.char_durations_ms;
+      if (!times?.length || !durations?.length) return;
+      const first = Number(times[0]) || 0;
+      const offset = !alignedSpeak ? 0 : first >= alignmentEnd - 65 ? 0 : alignmentEnd - first;
+      alignedSpeak = true;
+      for (let i=0;i<Math.min(ch.length,times.length,durations.length);i++) {
+        const at = offset + Number(times[i]);
+        const end = at + Math.max(24, Number(durations[i]) || 0);
+        if (!Number.isFinite(at) || at > 180000) continue;
+        alignment.push({at,end,open:lipFor(ch[i])}); alignmentEnd=Math.max(alignmentEnd,end);
+      }
     },
     onDisconnect: () => { if (attempt === attemptId) endCall(true); },
     onError: () => { if (attempt === attemptId) hintEl.textContent = "Se cortó la conexión. Probá de nuevo o escribinos por WhatsApp."; },
@@ -197,26 +253,24 @@ async function endCall(remote = false) {
 export function openCall(origin = document.activeElement) {
   if (root.classList.contains("is-open")) return;
   trigger = origin;
-  if (dock.contains(origin)) minimized = false;
+  if (art.complete) initRig();
+  else art.addEventListener("load", initRig, { once: true });
   sdk().catch(() => {}); // precarga mientras se muestra el panel
   root.classList.add("is-open"); root.setAttribute("aria-hidden", "false");
-  document.getElementById("dock").classList.add("is-hidden");
   cancelAnimationFrame(raf); draw();
-  visibility();
   requestAnimationFrame(() => { if (root.classList.contains("is-open")) mainBtn.focus({ preventScroll: true }); });
 }
 export function closeCall() {
   endCall();
   root.classList.remove("is-open"); root.setAttribute("aria-hidden", "true");
-  document.getElementById("dock").classList.remove("is-hidden");
   cancelAnimationFrame(raf);
-  visibility();
   const origin = trigger; trigger = null;
-  if (!$("#wa")?.classList.contains("is-open") && origin?.isConnected) (origin.closest("[hidden]") ? dock.querySelector("[data-open-call]") : origin)?.focus({ preventScroll: true });
+  if (origin?.isConnected) origin.focus({ preventScroll: true });
 }
 
 export function initVoice() {
-  initMascot();
+  initLauncherRig();
+
   mainBtn.addEventListener("click", () => (phase === "idle" ? startCall() : endCall()));
   muteBtn.addEventListener("click", () => {
     muted = !muted;

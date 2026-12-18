@@ -31,10 +31,9 @@ function send(text) {
 
 export function openWa() {
   panel.classList.add("is-open"); panel.setAttribute("aria-hidden", "false");
-  if (matchMedia("(max-width:700px)").matches) document.getElementById("dock").classList.add("is-hidden");
   setTimeout(() => input.focus({ preventScroll: true }), 350);
 }
-export function closeWa() { panel.classList.remove("is-open"); panel.setAttribute("aria-hidden", "true"); if (!document.querySelector("#call.is-open")) document.getElementById("dock").classList.remove("is-hidden"); }
+export function closeWa() { panel.classList.remove("is-open"); panel.setAttribute("aria-hidden", "true"); }
 
 export function initWhatsapp() {
   $("#wa-quick").innerHTML = QUICK.map((q) => `<button type="button">${q}</button>`).join("");
