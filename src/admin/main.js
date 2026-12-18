@@ -67,7 +67,7 @@ hooks.undo = () => histGo(-1);
 hooks.repaint = () => paintStatus();
 hooks.flush = () => { clearTimeout(histTimer); histPush(); };
 hooks.pos = () => hi;
-const mark = '<img src="/img/logo-panamericano-sm.webp" width="360" height="252" alt="Panamericano de Jujuy S.A." decoding="async">';
+const mark = '<img src="/img/logo-panamericano-vector.svg" width="360" height="252" alt="Panamericano de Jujuy S.A." decoding="async">';
 const brand = () => h("div", { class: "brand", html: mark });
 const sectionLabel = (id) => SECTIONS.find((s) => s.id === id)?.label || id;
 

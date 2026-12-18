@@ -65,7 +65,7 @@ function loginScreen(msg = "") {
     boot();
   } }, h("label", { for: "u" }, "Usuario"), user, h("label", { for: "p" }, "Contraseña"), pass, err, btn);
   app.replaceChildren(h("main", { class: "gd-entry" },
-    h("img", { src: "/img/logo-panamericano-sm.webp", alt: "Panamericano de Jujuy S.A.", class: "gd-entry__logo" }),
+    h("img", { src: "/img/logo-panamericano-vector.svg", alt: "Panamericano de Jujuy S.A.", class: "gd-entry__logo" }),
     h("h1", {}, "A bordo"), h("p", { class: "gd-entry__sub" }, "Para el guarda o ayudante del chofer: vender en el coche, controlar boletos y avisar demoras."),
     form));
   user.focus();
@@ -128,7 +128,7 @@ function openTrip(t) {
 let els = {};
 function topBar() {
   return h("header", { class: "gd-top" },
-    h("img", { src: "/img/logo-panamericano-sm.webp", alt: "Panamericano", class: "gd-top__logo" }),
+    h("img", { src: "/img/logo-panamericano-vector.svg", alt: "Panamericano", class: "gd-top__logo" }),
     h("span", { class: "gd-top__who" }, h("small", {}, "A bordo"), h("b", {}, S.me?.name || "")),
     h("button", { type: "button", class: "gd-top__out", onclick: async () => { await sb.auth.signOut(); store.set(TRIP_KEY, ""); location.reload(); } }, icon("logout", 18), h("span", { class: "sr" }, "Salir")));
 }

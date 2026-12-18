@@ -15,7 +15,7 @@ export function ticketHtml(t, { routeName = "", seller = "", reprint = false, ti
   // horas publicadas en el panel: cuándo pasa por donde sube y cuándo llega. Si no están cargadas, se imprime la salida del origen.
   const tm = timesOf ? timesOf(t) : {}, day = tm.board?.date || t.date;
   return `<article class="tk">
-    <header class="tk__head"><img src="/img/logo-panamericano-sm.webp" alt="" class="tk__logo"><div><b>Panamericano de Jujuy S.A.</b><span>Boleto de pasaje</span></div></header>
+    <header class="tk__head"><img src="/img/logo-panamericano-vector.svg" alt="" class="tk__logo"><div><b>Panamericano de Jujuy S.A.</b><span>Boleto de pasaje</span></div></header>
     ${reprint ? `<p class="tk__copy">REIMPRESIÓN</p>` : ""}
     <p class="tk__route">${esc(routeName || `${short(t.from)} → ${short(t.to)}`)}</p>
     <dl class="tk__grid">

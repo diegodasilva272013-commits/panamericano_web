@@ -18,7 +18,7 @@ const ok = !!(SUPABASE.url && SUPABASE.anonKey);
 // cliente de paso: no guarda nada en el navegador
 const tmp = ok ? createClient(SUPABASE.url, SUPABASE.anonKey, { auth: { persistSession: false, autoRefreshToken: false, storageKey: "pm-entrar-tmp" } }) : null;
 
-const brand = () => h("div", { class: "brand", html: '<img src="/img/logo-panamericano-sm.webp" width="360" height="252" alt="Panamericano de Jujuy S.A." decoding="async">' });
+const brand = () => h("div", { class: "brand", html: '<img src="/img/logo-panamericano-vector.svg" width="360" height="252" alt="Panamericano de Jujuy S.A." decoding="async">' });
 const entry = (kids) => h("div", { class: "entry" },
   h("aside", { class: "entry__art" }, brand(), h("div"), h("div", { class: "entry__copy" }, h("p", { class: "entry__big" }, "Un solo usuario para todo."), h("p", {}, "Entrás una vez y vas a lo que te toca."))),
   h("main", { class: "entry__form" }, ...kids));

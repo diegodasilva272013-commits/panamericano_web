@@ -76,7 +76,7 @@ function loginScreen(msg = "") {
   } },
     h("label", { for: "u" }, "Usuario"), user, h("label", { for: "p" }, "Contraseña"), pass, err, btn);
   app.replaceChildren(h("main", { class: "bol-entry" },
-    h("section", { class: "bol-entry__art" }, h("img", { src: "/img/logo-panamericano-sm.webp", alt: "Panamericano de Jujuy S.A." }), h("h1", {}, "Boletería"), h("p", {}, "Venta de pasajes en el mostrador, con los mismos asientos que la web.")),
+    h("section", { class: "bol-entry__art" }, h("img", { src: "/img/logo-panamericano-vector.svg", alt: "Panamericano de Jujuy S.A." }), h("h1", {}, "Boletería"), h("p", {}, "Venta de pasajes en el mostrador, con los mismos asientos que la web.")),
     h("section", { class: "bol-entry__form" }, h("h2", {}, "Entrá con tu usuario"), form)));
   user.focus();
 }
@@ -127,7 +127,7 @@ async function openCajaScreen(msg = "") {
     h("label", { for: "float" }, "Fondo inicial en efectivo"), float, h("small", { class: "hint" }, "El cambio con el que empezás el turno. Al cerrar se compara con lo que contás."),
     err, btn, h("button", { type: "button", class: "link", onclick: async () => { await sb.auth.signOut(); location.reload(); } }, "Salir"));
   app.replaceChildren(h("main", { class: "bol-entry" },
-    h("section", { class: "bol-entry__art" }, h("img", { src: "/img/logo-panamericano-sm.webp", alt: "Panamericano de Jujuy S.A." }), h("h1", {}, "Hola, " + (S.me.name || "")),
+    h("section", { class: "bol-entry__art" }, h("img", { src: "/img/logo-panamericano-vector.svg", alt: "Panamericano de Jujuy S.A." }), h("h1", {}, "Hola, " + (S.me.name || "")),
       h("p", {}, "Cada turno tiene su propia caja. Sin caja abierta no se puede vender, bloquear asientos ni pedir descuentos.")),
     h("section", { class: "bol-entry__form" }, h("h2", {}, "Abrí tu caja"), form)));
 }
@@ -147,7 +147,7 @@ function shell() {
     status: h("span", { class: "top__st" }), pend: h("button", { type: "button", class: "top__pend", hidden: true, onclick: () => { S.tab = "equipo"; render(); loadEquipo(); } }) };
   app.replaceChildren(h("div", { class: "erp bol" },
     h("header", { class: "top" },
-      h("img", { class: "top__logo", src: "/img/logo-panamericano-sm.webp", alt: "Panamericano" }),
+      h("img", { class: "top__logo", src: "/img/logo-panamericano-vector.svg", alt: "Panamericano" }),
       h("div", { class: "top__who" }, h("span", {}, S.me.window || "Boletería"), h("strong", { class: "top__bol" }, S.me.boleteria)),
       tabs,
       h("div", { class: "top__me" }, els.pend, els.status, h("span", {}, S.me.name, h("small", { class: "block sub" }, `Caja desde ${hm(S.caja.opened_at)}`)),
@@ -730,7 +730,7 @@ async function offlineMode() {
     const pend = sales.filter((s) => s.state === "pendiente").length;
     const quotas = pkg.quotas.map((q) => ({ ...q, left: q.seats.filter((s) => !soldHere.has(`${q.id}|${s}`)) }));
     app.replaceChildren(h("div", { class: "erp bol" },
-      h("header", { class: "top top--off" }, h("img", { class: "top__logo", src: "/img/logo-panamericano-sm.webp", alt: "Panamericano" }),
+      h("header", { class: "top top--off" }, h("img", { class: "top__logo", src: "/img/logo-panamericano-vector.svg", alt: "Panamericano" }),
         h("div", { class: "top__who" }, h("span", {}, "Sin conexión"), h("strong", {}, pkg.window)),
         h("div", { class: "top__me" }, h("span", {}, `${pkg.seller_name} · ${pend} venta(s) pendiente(s) de subir`))),
       h("main", { class: "bol__main bol__main--off" }, h("section", { class: "sale" },

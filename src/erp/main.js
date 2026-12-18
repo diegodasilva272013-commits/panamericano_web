@@ -50,7 +50,7 @@ const VIEWS = [
 // cada pantalla se ve con cualquiera de sus permisos; la base filtra además los datos y rechaza lo que no corresponde
 const allowed = (v) => !!me && (me.superadmin || v.perm.some((p) => me.can(p)));
 const views = () => VIEWS.filter(allowed);
-const mark = '<img src="/img/logo-panamericano-sm.webp" width="360" height="252" alt="Panamericano de Jujuy S.A." decoding="async">';
+const mark = '<img src="/img/logo-panamericano-vector.svg" width="360" height="252" alt="Panamericano de Jujuy S.A." decoding="async">';
 const brand = () => h("div", { class: "brand", html: mark });
 
 let user = null, me = null, D = null, BK = [], loadedAt = 0, current = "inicio", pre = {}, main, navEl, sideEl, stampEl, loading = null, timer = null, leave = [], fleetTimer = null;
