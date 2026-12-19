@@ -1,4 +1,4 @@
-import { ROUTES, ORIGINS, BOOKING, short, TZ, esc, shown, serves, sellsTo, runsOn, periEnds, continuesToPerico, publicTerminus } from "./data.js";
+import { ROUTES, ORIGINS, BOOKING, short, TZ, esc, shown, forSale, serves, sellsTo, runsOn, periEnds, continuesToPerico, publicTerminus } from "./data.js";
 
 import { cityCopy } from "./place-label.js";
 
@@ -19,7 +19,7 @@ const slotLabel = (x) => !x.bookable ? "Consultar en boletería" : x.days || (x.
 
 // Solo para el cuadro informativo. No se duplican viajes en la base ni se cambia el buscador de reservas.
 export function publicDepartures(origin) {
-  return ROUTES.flatMap((r) => {
+  return sameCoachOnce(ROUTES.flatMap((r) => {
     const pre = r.pre || [];
     const stops = r.stops || [];
     const places = [...pre, r.from, ...stops];
@@ -28,6 +28,8 @@ export function publicDepartures(origin) {
     if (from < 0 || from === places.length - 1) return [];
     return (r.times || []).flatMap((baseTime) => {
       if (!shown(r, baseTime)) return [];
+      // se ve toda salida publicada; solo las que están a la venta (con «solo directos», las directas) llevan «Reservar»
+      const sale = forSale(r, baseTime);
       const startTime = clockTime(baseTime);
       if (!startTime) return [];
       // Un coche se puede anunciar desde una parada solo si tiene hora de paso explícita y válida.
@@ -54,16 +56,30 @@ export function publicDepartures(origin) {
       // Datos anteriores guardaban Perico solo como hora de paso, no en la lista reservable.
       if (continuation && origin !== "Perico" && !stopsAhead.includes("Perico")) stopsAhead.push("Perico");
       const destinations = stopsAhead.filter((stop) => {
+        if (!sale) return true;
         if (from === start) return (stop === "Perico" && continuation) || (stop === "San Salvador de Jujuy" && laQuiacaReturn) || (stops.includes(stop) && sellsTo(r, stop));
         if (!BOOKING?.directOnly) return true;
         const fare = Number(r.pairFares?.[origin]?.[stop]);
         return Number.isFinite(fare) && fare > 0;
       });
-      const bookableDestinations = from === start && r.bookable !== false ? destinations.filter((stop) => stops.includes(stop) && sellsTo(r, stop)) : [];
+      const bookableDestinations = sale && from === start && r.bookable !== false ? destinations.filter((stop) => stops.includes(stop) && sellsTo(r, stop)) : [];
       return destinations.length ? [{ time, offset, destinations, bookableDestinations, days: r.days?.[baseTime], service: r.service, note: r.note,
-        bookable: from === start, via: r.via, to: publicTerminus(r, baseTime), stopsAhead, continuation, peri: from === start ? periEnds(r, baseTime) : null }] : [];
+        bookable: from === start, sale, via: r.via, to: publicTerminus(r, baseTime), stopsAhead, continuation, peri: from === start ? periEnds(r, baseTime) : null }] : [];
     });
-  });
+  }));
+}
+
+// Un mismo coche puede estar cargado dos veces: como servicio directo que pasa por la localidad y como servicio propio de esa
+// localidad (por ejemplo Tilcara → Perico 16:15 y La Quiaca → Perico que pasa por Tilcara a las 16:15). En el cuadro va una sola
+// vez: a la misma hora, si el destino de una salida está en el recorrido de otra, queda la que se reserva, la directa o la que
+// llega más lejos.
+const placeKey = (p) => String(short(p) ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\*$/, "").trim().toLowerCase();
+const rank = (x) => [x.bookableDestinations.length ? 1 : 0, x.sale ? 1 : 0, x.stopsAhead.length];
+const better = (a, b) => { const ra = rank(a), rb = rank(b); for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] > rb[i]; return null; };
+function sameCoachOnce(rows) {
+  return rows.filter((x, i) => !rows.some((k, j) => j !== i && k.time === x.time
+    && [...k.stopsAhead, ...k.destinations].map(placeKey).includes(placeKey(x.destinations.at(-1)))
+    && (better(k, x) ?? j < i)));
 }
 
 const candidateOrigins = () => [...new Set([...ORIGINS, ...ROUTES.flatMap((r) => [...(r.pre || []), ...(r.stops || [])])])];

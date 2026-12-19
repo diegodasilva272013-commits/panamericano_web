@@ -234,7 +234,8 @@ function dayChips(input) {
 }
 export function nextDepartures(routes, n = 4) {
   const now = nowMin();
-  const todos = routes.flatMap((r) => (r.times || []).filter((t) => !(r.hide || []).includes(t)).map((t) => ({ t, m: +t.slice(0, 2) * 60 + +t.slice(3), r })));
+  // las mismas que muestra la web: ni ocultas («En la web» destildado) ni dadas de baja («Retirada»)
+  const todos = routes.flatMap((r) => (r.times || []).filter((t) => !(r.hide || []).includes(t) && !(r.retired || []).includes(t)).map((t) => ({ t, m: +t.slice(0, 2) * 60 + +t.slice(3), r })));
   const hoy = todos.filter((x) => !x.r.days?.[x.t] || runsToday(x.r.days[x.t])).sort((a, b) => a.m - b.m);
   const next = hoy.filter((x) => x.m >= now);
   const manana = todos.filter((x) => !x.r.days?.[x.t] || runsToday(x.r.days[x.t], 1)).sort((a, b) => a.m - b.m);
@@ -455,7 +456,7 @@ function routesSection({ draft, dirty: baseDirty, rerender }) {
       h("button", { type: "button", class: "btn btn--ghost", onclick: () => shiftAll(-1) }, "Adelantar"), h("button", { type: "button", class: "btn btn--ghost", onclick: () => shiftAll(1) }, "Atrasar")));
   const stopsDl = h("datalist", { id: "stops-dl" }, placeList(draft).map((p) => h("option", { value: p })));
   return h("div", { class: "stack" }, dl, stopsDl,
-    h("p", { class: "hint" }, "Si el coche ya está cargado, no dupliques el servicio: completá la localidad en «Horario de paso por salida», dentro de «Datos del servicio». Perico antes de Jujuy se carga en el mismo viaje. Si es un coche que realmente nace en otro origen, usá «Agregar servicio» y completá «Sale desde». Los horarios visibles respetan «En la web», los servicios retirados y la regla de directos."),
+    h("p", { class: "hint" }, "Si el coche ya está cargado, no dupliques el servicio: completá la localidad en «Horario de paso por salida», dentro de «Datos del servicio». Perico antes de Jujuy se carga en el mismo viaje. Si es un coche que realmente nace en otro origen, usá «Agregar servicio» y completá «Sale desde». En la web se ve toda salida con «En la web» tildado y sin «Retirada». Con «Solo directos» prendido, las directas llevan «Reservar» y las demás se muestran para consultar en boletería."),
     scheduleImportTool({ routes, dirty, rerender, commitPendingEdit }),
     groupAside("Tus servicios", `${routes.length} servicios, ${routes.reduce((n, r) => n + (r.times?.length || 0), 0)} salidas por día. Buscá el servicio y tocá una hora para cambiarla.`, board.el, h("div", { class: "svc__tools" }, filter, bulk), list));
 }

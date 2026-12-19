@@ -1,11 +1,11 @@
-import { ORIGINS, ROUTES, BOOKING, TZ, destinationsFor, short, WA_NUMBER, esc, stopsOf, busFor, fareBetween, runsOn, serves, shown, sellsTo } from "./data.js";
+import { bookOrigins, ROUTES, BOOKING, TZ, destinationsFor, short, WA_NUMBER, esc, stopsOf, busFor, fareBetween, runsOn, serves, forSale, sellsTo } from "./data.js";
 import { fillSelect } from "./schedule.js";
 import { tripInfo, bookSeats } from "./reservas.js";
 import { payConfig, mountPay, mountReturn } from "./pagos.js";
 
 const $ = (s) => document.querySelector(s);
 let payCfg = null; // medios de pago online activados (null = todavía no hay: la reserva se confirma por WhatsApp o teléfono)
-const B = { step: 0, origin: ORIGINS[0], dest: "Tilcara", date: "", pax: 1, key: "", seats: [], people: [], taken: [], seatState: "idle", busy: false };
+const B = { step: 0, origin: bookOrigins()[0], dest: "Tilcara", date: "", pax: 1, key: "", seats: [], people: [], taken: [], seatState: "idle", busy: false };
 let floors = []; // pisos del coche de la salida elegida: [{ name, rows }] (lo manda la base: el coche asignado o el plano general)
 let coachLabel = ""; // «Coche 145 · 60 asientos» cuando la salida tiene coche asignado
 
@@ -22,7 +22,7 @@ function options() {
   ROUTES.filter((r) => r.from === B.origin && r.stops.includes(B.dest)).forEach((r) =>
     r.times.forEach((t) => {
       if (!runsOn(r.days?.[t], B.date)) return;
-      if (!serves(r, t, B.dest) || !shown(r, t) || !sellsTo(r, B.dest)) return; // ese coche no entra en la parada elegida, o la salida está oculta en la web
+      if (!serves(r, t, B.dest) || !forSale(r, t) || !sellsTo(r, B.dest)) return; // ese coche no entra en la parada elegida, o la salida no se vende por la web
       const past = B.date === todayJujuy() && +t.slice(0, 2) * 60 + +t.slice(3) < nowMin() + (BOOKING.cutoffMinutes ?? 30);
       out.push({ key: `${r.id}|${t}`, time: t, route: r, past, service: r.service, days: r.days?.[t] });
     }));
@@ -249,7 +249,7 @@ async function resumePayment(code) {
 
 export function prefill({ origin, dest, time, date }) {
   B.origin = origin; B.dest = dest; B.key = ""; B.seats = []; B.seatState = "idle";
-  fillSelect($("#b-origin"), ORIGINS, origin);
+  fillSelect($("#b-origin"), bookOrigins(), origin);
   fillSelect($("#b-dest"), destinationsFor(origin), dest);
   const dateField = $("#b-date");
   if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= dateField.min && (!dateField.max || date <= dateField.max)) B.date = date;
@@ -264,7 +264,7 @@ export function initBooking() {
   const o = $("#b-origin"), d = $("#b-dest"), dt = $("#b-date"), pax = $("#b-pax");
   const maxSeats = Math.max(1, Math.min(BOOKING.maxSeats || 6, 10));
   pax.innerHTML = Array.from({ length: maxSeats }, (_, i) => `<option>${i + 1}</option>`).join("");
-  fillSelect(o, ORIGINS, B.origin); fillSelect(d, destinationsFor(B.origin), B.dest);
+  fillSelect(o, bookOrigins(), B.origin); fillSelect(d, destinationsFor(B.origin), B.dest);
   dt.min = todayISO(); dt.value = B.date = todayISO();
   const lim = new Date(); lim.setDate(lim.getDate() + (BOOKING.daysAhead || 60)); dt.max = new Date(lim.getTime() - lim.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   if (BOOKING.legal) $(".book__legal").textContent = BOOKING.legal;

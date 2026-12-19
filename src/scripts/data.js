@@ -69,10 +69,12 @@ export const serves = (r, time, stop) => {
   const v = r.passes?.[time]?.[stop];
   return !(v !== undefined && v !== null && ["", "no", "x", "no entra"].includes(String(v).trim().toLowerCase()));
 };
-// ¿Esa salida se muestra en la web? En el panel se puede ocultar cada salida (por ejemplo, para empezar solo con los servicios directos).
-// Además: una salida retirada de la oferta (route.retired) no se muestra, y si la empresa prendió "solo directos"
-// (booking.directOnly) solo se muestran las salidas marcadas como directas (route.direct).
-export const shown = (r, time) => !(r.hide || []).includes(time) && !(r.retired || []).includes(time) && (!BOOKING?.directOnly || (r.direct || []).includes(time));
+// ¿Esa salida se muestra en la web? Se ve salvo que en el panel la oculten («En la web» destildado, route.hide) o la den
+// de baja («Retirada», route.retired). Mostrar es informar: el pasajero ve todas las salidas que la empresa publica.
+export const shown = (r, time) => !(r.hide || []).includes(time) && !(r.retired || []).includes(time);
+// ¿Esa salida se vende por la web? Tiene que verse y, si la empresa prendió «solo directos» (booking.directOnly), estar marcada
+// como directa (route.direct). Las demás se muestran como información («consultar en boletería»). La base controla lo mismo al reservar.
+export const forSale = (r, time) => shown(r, time) && (!BOOKING?.directOnly || (r.direct || []).includes(time));
 // Con "solo directos" se vende de terminal a terminal: el único destino de un servicio es su última parada.
 const pairs = (r) => (r.pairFares && typeof r.pairFares === "object" && Object.keys(r.pairFares).length ? r.pairFares : null);
 const pairPrice = (r, from, to) => { const v = Number(pairs(r)?.[from]?.[to]); return Number.isFinite(v) && v > 0 ? v : null; };
@@ -87,13 +89,15 @@ export function periEnds(r, time) {
   // viene de Perico si pasa por Perico antes de la salida de este servicio (en Jujuy); sigue a Perico si el servicio termina en Jujuy
   return r.from === "San Salvador de Jujuy" ? { kind: "viene", time: t } : { kind: "sigue", time: t };
 }
-// destinos del origen: solo los que tienen al menos una salida visible que de verdad para ahí
-export const destinationsFor = (origin) => [...new Set(ROUTES.filter((r) => r.from === origin).flatMap((r) => r.stops.filter((s) => sellsTo(r, s) && (r.times || []).some((t) => shown(r, t) && serves(r, t, s)))))];
+// destinos que se reservan desde el origen: los que tienen al menos una salida a la venta que de verdad para ahí
+export const destinationsFor = (origin) => [...new Set(ROUTES.filter((r) => r.from === origin).flatMap((r) => r.stops.filter((s) => sellsTo(r, s) && (r.times || []).some((t) => forSale(r, t) && serves(r, t, s)))))];
+// orígenes desde donde se reserva por la web
+export const bookOrigins = () => ORIGINS.filter((o) => destinationsFor(o).length);
 
 export function search(origin, dest) {
   const out = [];
   ROUTES.filter((r) => r.from === origin && r.stops.includes(dest) && sellsTo(r, dest)).forEach((r) =>
-    r.times.forEach((t) => { if (shown(r, t) && serves(r, t, dest)) out.push({ time: t, service: r.service, days: r.days?.[t], note: r.note, route: r.id, peri: periEnds(r, t) }); })
+    r.times.forEach((t) => { if (forSale(r, t) && serves(r, t, dest)) out.push({ time: t, service: r.service, days: r.days?.[t], note: r.note, route: r.id, peri: periEnds(r, t) }); })
   );
   return out.sort((a, b) => a.time.localeCompare(b.time));
 }
