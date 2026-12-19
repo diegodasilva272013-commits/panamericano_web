@@ -76,15 +76,19 @@ export function publicDepartures(origin) {
 const placeKey = (p) => String(short(p) ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\*$/, "").trim().toLowerCase();
 const rank = (x) => [x.bookableDestinations.length ? 1 : 0, x.sale ? 1 : 0, x.stopsAhead.length];
 const better = (a, b) => { const ra = rank(a), rb = rank(b); for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] > rb[i]; return null; };
+const covers = (k, x) => [...k.stopsAhead, ...k.destinations].map(placeKey).includes(placeKey(x.destinations.at(-1)));
 function sameCoachOnce(rows) {
-  return rows.filter((x, i) => !rows.some((k, j) => j !== i && k.time === x.time
-    && [...k.stopsAhead, ...k.destinations].map(placeKey).includes(placeKey(x.destinations.at(-1)))
-    && (better(k, x) ?? j < i)));
+  // se saca x si otra salida k a la misma hora pasa por el destino de x y k es mejor; si empatan, queda la que llega más lejos
+  return rows.filter((x, i) => !rows.some((k, j) => j !== i && k.time === x.time && covers(k, x)
+    && (better(k, x) ?? (!covers(x, k) || j < i))));
 }
 
 const candidateOrigins = () => [...new Set([...ORIGINS, ...ROUTES.flatMap((r) => [...(r.pre || []), ...(r.stops || [])])])];
 const scheduleOrigins = () => candidateOrigins().filter((o) => publicDepartures(o).length);
-const scheduleDestinations = (origin) => [...new Set(publicDepartures(origin).flatMap((row) => row.destinations))];
+// un mismo lugar escrito de dos formas (San Salvador de Jujuy, S. S. de Jujuy, Jujuy) va una sola vez
+const scheduleDestinations = (origin) => publicDepartures(origin).flatMap((row) => row.destinations)
+  .filter((d, i, all) => all.findIndex((x) => placeKey(x) === placeKey(d)) === i);
+const goesTo = (row, dest) => row.destinations.some((d) => placeKey(d) === placeKey(dest));
 const runsOnBoardingDay = (row, date) => runsOn(row.days, shiftDay(date, -row.offset));
 
 export const state = { origin: ORIGINS[0], dest: "Tilcara" };
@@ -158,7 +162,7 @@ function renderPicker() {
 
   const { date, min: now } = parts();
   const list = publicDepartures(origin)
-    .filter((x) => x.destinations.includes(dest) && runsOnBoardingDay(x, date))
+    .filter((x) => goesTo(x, dest) && runsOnBoardingDay(x, date))
     .sort((a, b) => a.time.localeCompare(b.time) || Number(b.bookable) - Number(a.bookable));
   const next = list.find((x) => toMin(x.time) >= now);
   $("#s-grid").innerHTML = list.map((x) => {
