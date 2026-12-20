@@ -9,7 +9,7 @@ const B = { step: 0, origin: bookOrigins()[0], dest: "Tilcara", date: "", pax: 1
 let floors = []; // pisos del coche de la salida elegida: [{ name, rows }] (lo manda la base: el coche asignado o el plano general)
 let coachLabel = ""; // «Coche 145 · 60 asientos» cuando la salida tiene coche asignado
 
-const todayISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const todayISO = () => todayJujuy();
 const fmtDate = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" });
 const byNum = (a, b) => String(a).localeCompare(String(b), "es", { numeric: true });
 const money = (n) => "$" + Math.round(n).toLocaleString("es-AR");
@@ -23,8 +23,10 @@ function options() {
     r.times.forEach((t) => {
       if (!runsOn(r.days?.[t], B.date)) return;
       if (!serves(r, t, B.dest) || !forSale(r, t) || !sellsTo(r, B.dest)) return; // ese coche no entra en la parada elegida, o la salida no se vende por la web
-      const past = B.date === todayJujuy() && +t.slice(0, 2) * 60 + +t.slice(3) < nowMin() + (BOOKING.cutoffMinutes ?? 30);
-      out.push({ key: `${r.id}|${t}`, time: t, route: r, past, service: r.service, days: r.days?.[t] });
+      const hour = +t.slice(0, 2) * 60 + +t.slice(3);
+      const passed = B.date === todayJujuy() && hour <= nowMin();
+      const past = passed || (B.date === todayJujuy() && hour < nowMin() + (BOOKING.cutoffMinutes ?? 30));
+      out.push({ key: `${r.id}|${t}`, time: t, route: r, past, passed, service: r.service, days: r.days?.[t] });
     }));
   return out.sort((a, b) => a.time.localeCompare(b.time));
 }
@@ -104,7 +106,7 @@ function renderTimes() {
   const list = options();
   $("#b-route-label").textContent = `${short(B.origin)} → ${short(B.dest)} · ${B.date ? fmtDate(B.date) : ""}. Elegí tu horario de salida.`;
   $("#b-times").innerHTML = list.length
-    ? list.map((x) => `<button type="button" aria-pressed="${x.key === B.key}" data-k="${esc(x.key)}" ${x.past ? "disabled" : ""}>${esc(x.time)}<small>${esc(x.past ? "ya salió" : x.route.bookable === false ? "consultar en boletería" : x.days || (x.service === "Ruta 9" ? "" : x.service))}</small></button>`).join("")
+    ? list.map((x) => `<button type="button" aria-pressed="${x.key === B.key}" data-k="${esc(x.key)}" ${x.past ? "disabled" : ""}>${esc(x.time)}<small>${esc(x.passed ? "Ya salió · elegí otra fecha" : x.past ? "Venta web cerrada" : x.route.bookable === false ? "consultar en boletería" : x.days || (x.service === "Ruta 9" ? "" : x.service))}</small></button>`).join("")
     : `<p class="empty">No hay salidas para este tramo ese día. Probá con otra fecha.</p>`;
 }
 
@@ -266,7 +268,7 @@ export function initBooking() {
   pax.innerHTML = Array.from({ length: maxSeats }, (_, i) => `<option>${i + 1}</option>`).join("");
   fillSelect(o, bookOrigins(), B.origin); fillSelect(d, destinationsFor(B.origin), B.dest);
   dt.min = todayISO(); dt.value = B.date = todayISO();
-  const lim = new Date(); lim.setDate(lim.getDate() + (BOOKING.daysAhead || 60)); dt.max = new Date(lim.getTime() - lim.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  const lim = new Date(todayISO() + "T12:00:00Z"); lim.setUTCDate(lim.getUTCDate() + (BOOKING.daysAhead || 60)); dt.max = lim.toISOString().slice(0, 10);
   if (BOOKING.legal) $(".book__legal").textContent = BOOKING.legal;
   payConfig().then((c) => {
     payCfg = c; if (!c) return; renderAside();

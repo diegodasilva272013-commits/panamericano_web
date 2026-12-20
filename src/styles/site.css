@@ -319,3 +319,5 @@
 @media(max-width:560px){.ticket .ticket__note{padding:0 16px}.pay__row{grid-template-columns:minmax(0,1fr);gap:6px;padding:12px}.pay__row small{grid-column:auto}.pay__copy{justify-self:start;min-height:44px}}
 .ticket .ticket__note{margin-bottom:14px}
 @media(max-width:560px){.pay__row b{font-size:15px;letter-spacing:0;font-variant-numeric:tabular-nums}}
+
+.sched__date{max-width:15rem;margin:1rem 0;color-scheme:dark}

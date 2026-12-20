@@ -426,3 +426,30 @@ test("la migración se puede volver a correr sin perder nada", async () => {
   const after = (await q(`select (select count(*) from reservations) r, (select count(*) from tickets) t, (select count(*) from payments) p, (select count(*) from bol_cash_sessions) c, (select count(*) from bol_discount_requests) d`))[0];
   assert.deepEqual(after, before);
 });
+
+test("el mismo horario habilita mañana pero hoy se corta al minuto publicado, sin asientos ni cobros", async () => {
+  const hora = (await q(`select to_char(now() at time zone 'America/Argentina/Jujuy','HH24:MI') as h`))[0].h;
+  const hoy = jujuyToday();
+  const cfg = structuredClone(CONTENT);
+  const ida = cfg.routes[0];
+  ida.times = [...new Set([...ida.times, hora])];
+  ida.direct = [...new Set([...ida.direct, hora])];
+  ida.retired = ida.retired.filter(t => t !== hora);
+  await setContent(cfg);
+  const venta = { p_time: hora, p_seats: ["14"] };
+  const nVentas = async () => Number((await q(`select count(*) from payments`))[0].count);
+  const antes = await nVentas();
+  try {
+    const aplica = SQL("actualizar-2026-12-20-hora-embarque.sql");
+    await db.exec(aplica); await db.exec(aplica);
+    await assert.rejects(sell(ANA, { ...venta, p_date: hoy }), err(/ya pasó por esa parada/));
+    assert.equal(await nVentas(), antes);
+    const res = await sell(ANA, { ...venta, p_date: plus(hoy, 1) });
+    assert.equal(res.tickets[0].date, plus(hoy, 1));
+    assert.equal(await nVentas(), antes + 1);
+    const volver = SQL("revertir-2026-12-20-hora-embarque.sql");
+    await db.exec(volver); await db.exec(volver);
+    const fn = (await q(`select pg_get_functiondef('public.bol_sell(text,date,text,integer,integer,text[],jsonb,numeric,text,text,text,uuid)'::regprocedure) as f`))[0].f;
+    assert.match(fn, /v_mins \+ 15/);
+  } finally { await setContent(CONTENT); }
+});

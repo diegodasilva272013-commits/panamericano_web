@@ -15,11 +15,12 @@ const toMin = (t) => { const [h, m] = t.split(":"); return +h * 60 + +m; };
 const fmtClock = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const fmtEta = (d) => (d <= 0 ? "ahora" : d < 60 ? `${d} min` : `${Math.floor(d / 60)} h${d % 60 ? ` ${d % 60} min` : ""}`);
 const shiftDay = (date, delta) => new Date(Date.parse(date + "T00:00:00Z") + delta * 86400000).toISOString().slice(0, 10);
+const saleCutoff = () => Math.max(0, Number(BOOKING?.cutoffMinutes ?? 30) || 0);
 const slotLabel = (x) => !x.bookable ? "Consultar en boletería" : x.days || (x.peri ? (x.peri.kind === "viene" ? `viene de Perico ${x.peri.time}` : `sigue a Perico ${x.peri.time}`) : (x.service === "Ruta 9" ? "" : x.service));
 
 // Solo para el cuadro informativo. No se duplican viajes en la base ni se cambia el buscador de reservas.
 export function publicDepartures(origin) {
-  return sameCoachOnce(ROUTES.flatMap((r) => {
+  return distinctTrips(ROUTES.flatMap((r) => {
     const pre = r.pre || [];
     const stops = r.stops || [];
     const places = [...pre, r.from, ...stops];
@@ -63,24 +64,22 @@ export function publicDepartures(origin) {
         return Number.isFinite(fare) && fare > 0;
       });
       const bookableDestinations = sale && from === start && r.bookable !== false ? destinations.filter((stop) => stops.includes(stop) && sellsTo(r, stop)) : [];
-      return destinations.length ? [{ time, offset, destinations, bookableDestinations, days: r.days?.[baseTime], service: r.service, note: r.note,
+      return destinations.length ? [{ tripKey: JSON.stringify([r.id, r.from, baseTime]), time, offset, destinations, bookableDestinations, days: r.days?.[baseTime], service: r.service, note: r.note,
         bookable: from === start, sale, via: r.via, to: publicTerminus(r, baseTime), stopsAhead, continuation, peri: from === start ? periEnds(r, baseTime) : null }] : [];
     });
   }));
 }
 
-// Un mismo coche puede estar cargado dos veces: como servicio directo que pasa por la localidad y como servicio propio de esa
-// localidad (por ejemplo Tilcara → Perico 16:15 y La Quiaca → Perico que pasa por Tilcara a las 16:15). En el cuadro va una sola
-// vez: a la misma hora, si el destino de una salida está en el recorrido de otra, queda la que se reserva, la directa o la que
-// llega más lejos.
+// Sin un ID de viaje compartido, la misma hora o un destino en común no prueba que sean el mismo coche.
 const placeKey = (p) => String(short(p) ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\*$/, "").trim().toLowerCase();
-const rank = (x) => [x.bookableDestinations.length ? 1 : 0, x.sale ? 1 : 0, x.stopsAhead.length];
-const better = (a, b) => { const ra = rank(a), rb = rank(b); for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] > rb[i]; return null; };
-const covers = (k, x) => [...k.stopsAhead, ...k.destinations].map(placeKey).includes(placeKey(x.destinations.at(-1)));
-function sameCoachOnce(rows) {
-  // se saca x si otra salida k a la misma hora pasa por el destino de x y k es mejor; si empatan, queda la que llega más lejos
-  return rows.filter((x, i) => !rows.some((k, j) => j !== i && k.time === x.time && covers(k, x)
-    && (better(k, x) ?? (!covers(x, k) || j < i))));
+function distinctTrips(rows) {
+  const seen = new Set();
+  return rows.filter((row) => {
+    const key = JSON.stringify([row.tripKey, row.time, row.offset, row.days ?? "", row.destinations, row.bookableDestinations]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 const candidateOrigins = () => [...new Set([...ORIGINS, ...ROUTES.flatMap((r) => [...(r.pre || []), ...(r.stops || [])])])];
@@ -91,7 +90,7 @@ const scheduleDestinations = (origin) => publicDepartures(origin).flatMap((row) 
 const goesTo = (row, dest) => row.destinations.some((d) => placeKey(d) === placeKey(dest));
 const runsOnBoardingDay = (row, date) => runsOn(row.days, shiftDay(date, -row.offset));
 
-export const state = { origin: ORIGINS[0], dest: "Tilcara" };
+export const state = { origin: ORIGINS[0], dest: "Tilcara", date: "" };
 
 export function fillSelect(sel, items, value) {
   sel.innerHTML = items.map((i) => `<option value="${esc(i)}">${esc(short(i))}</option>`).join("");
@@ -125,7 +124,7 @@ function renderBoard(animate) {
       const via = row.bookable && !BOOKING?.directOnly && !row.continuation
         ? String(row.via ?? "").split(" · ").map(short).join(" · ")
         : row.stopsAhead.slice(0, row.stopsAhead.indexOf(dest)).map(short).join(" · ");
-      rows.push({ ...row, bookable: row.bookableDestinations.includes(dest), boardingDate, delta, ahead, dest, to, via });
+      rows.push({ ...row, bookable: row.bookableDestinations.includes(dest) && (ahead > 0 || (delta > 0 && delta >= saleCutoff())), boardingDate, delta, ahead, dest, to, via });
     }
   }
   const list = rows.slice(0, 6);
@@ -160,20 +159,31 @@ function renderPicker() {
   $("#s-origins").innerHTML = scheduleOrigins().map((o) => `<button type="button" aria-pressed="${o === origin}" data-o="${esc(o)}">${esc(short(o))}</button>`).join("");
   $("#s-dests").innerHTML = scheduleDestinations(origin).map((d) => `<button type="button" aria-pressed="${d === dest}" data-d="${esc(d)}">${esc(short(d))}</button>`).join("");
 
-  const { date, min: now } = parts();
+  const { date: today, min: now } = parts();
+  const dateField = $("#s-date");
+  const max = shiftDay(today, BOOKING?.daysAhead || 60);
+  if (dateField) { dateField.min = today; dateField.max = max; }
+  const date = state.date >= today && state.date <= max ? state.date : today;
+  if (dateField && dateField.value !== date) dateField.value = date;
+  const isToday = date === today;
+  const cutoff = saleCutoff();
   const list = publicDepartures(origin)
     .filter((x) => goesTo(x, dest) && runsOnBoardingDay(x, date))
     .sort((a, b) => a.time.localeCompare(b.time) || Number(b.bookable) - Number(a.bookable));
-  const next = list.find((x) => toMin(x.time) >= now);
+  const next = list.find((x) => !isToday || toMin(x.time) >= now);
   $("#s-grid").innerHTML = list.map((x) => {
-    const classes = `slot${toMin(x.time) < now ? " is-past" : ""}${x === next ? " is-next" : ""}`;
+    const classes = `slot${isToday && toMin(x.time) <= now ? " is-past" : ""}${x === next ? " is-next" : ""}`;
     const bookable = x.bookableDestinations.includes(dest);
-    const inside = `<b>${x.time}</b><small>${esc(slotLabel({ ...x, bookable }))}</small>`;
-    return bookable
+    const passed = isToday && toMin(x.time) <= now;
+    const closed = isToday && toMin(x.time) < now + cutoff;
+    const canBook = bookable && !passed && !closed;
+    const label = !bookable ? slotLabel({ ...x, bookable }) : passed ? "Ya salió · elegí otra fecha" : closed ? "Venta web cerrada para esta salida" : slotLabel({ ...x, bookable });
+    const inside = `<b>${x.time}</b><small>${esc(label)}</small>`;
+    return canBook
       ? `<button type="button" class="${classes}" data-book="${x.time}" data-date="${date}" aria-label="Reservar salida de las ${x.time}">${inside}</button>`
       : `<div class="${classes}">${inside}</div>`;
-  }).join("") || `<p class="empty">No hay servicios cargados para hoy en este tramo.</p>`;
-  $("#s-count").textContent = list.length ? `${short(origin)} → ${short(dest)} · ${list.length} ${list.length === 1 ? "salida hoy" : "salidas hoy"}` : "";
+  }).join("") || `<p class="empty">No hay servicios cargados para esta fecha en este tramo.</p>`;
+  $("#s-count").textContent = list.length ? `${short(origin)} → ${short(dest)} · ${list.length} ${list.length === 1 ? "salida" : "salidas"}` : "";
   const notes = [...new Set(list.map((x) => x.note))];
   $("#s-note").textContent = cityCopy(notes.join(" "));
 }
@@ -181,6 +191,7 @@ function renderPicker() {
 function render(animate = false) { renderPicker(); renderBoard(animate); }
 
 export function initSchedule({ onBook }) {
+  $("#s-date")?.addEventListener("change", (e) => { state.date = e.target.value; renderPicker(); });
   $("#s-origins").addEventListener("click", (e) => { const b = e.target.closest("[data-o]"); if (b) setRoute(b.dataset.o, state.dest); });
   $("#s-dests").addEventListener("click", (e) => { const b = e.target.closest("[data-d]"); if (b) { state.dest = b.dataset.d; renderPicker(); } });
   document.addEventListener("click", (e) => {
@@ -191,6 +202,6 @@ export function initSchedule({ onBook }) {
   });
   const origins = scheduleOrigins();
   setRoute(origins.includes(state.origin) ? state.origin : origins[0], state.dest);
-  let day = parts().date;
-  setInterval(() => { const nextDay = parts().date; if (nextDay !== day) { day = nextDay; renderPicker(); } renderBoard(false); }, 15000);
+  let minute = "";
+  setInterval(() => { const { date, min } = parts(); const key = date + ":" + min; if (key !== minute) { minute = key; renderPicker(); } renderBoard(false); }, 15000);
 }

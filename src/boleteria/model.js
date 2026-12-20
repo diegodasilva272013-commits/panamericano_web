@@ -120,6 +120,12 @@ export function boardingPlaces(routes, own = "") {
 // Sin horario de paso cargado, se muestra hasta 8 horas después de la salida del origen.
 export const departed = (dep, nowMin) => (dep.board ? nowMin > dep.board.min + 15 : nowMin > minutes(dep.time) + 8 * 60);
 
+// Para vender se compara el embarque real, no el día en que salió de la terminal de origen.
+export function saleTimeClosed(dep, today, nowMin) {
+  const day = dep.board?.date ?? dep.date;
+  return day < today || (day === today && (dep.board ? nowMin >= dep.board.min : departed(dep, nowMin)));
+}
+
 // Horas de un boleto (sube / llega), a partir de lo publicado en el panel.
 export function ticketTimes(route, originIso, originTime, fromName, toName) {
   if (!route) return {};
