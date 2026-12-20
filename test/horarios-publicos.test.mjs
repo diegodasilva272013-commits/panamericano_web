@@ -180,3 +180,27 @@ test("el panel puede dejar un servicio informativo al deshabilitar reservas web"
   assert.doesNotMatch(nodes.get("#s-grid").innerHTML, /data-book/);
   seed();
 });
+
+test("el tablero no elimina dos viajes de la misma hora ni calendarios distintos", () => {
+ const a = { id:"lun", from:"Tilcara", to:"Perico", stops:["Purmamarca","Perico"], times:["16:15","16:15"], days:{"16:15":"lunes"} };
+ const b = { id:"sab", from:"Tilcara", to:"Perico", stops:["Perico"], times:["16:15"], days:{"16:15":"sábado"} };
+ seed([a,b,{...b,id:"otro"}]);
+ assert.equal(publicDepartures("Tilcara").length,3);
+ frozen="2026-12-14T13:10:00Z";
+ setRoute("Tilcara","Purmamarca");
+ assert.match(nodes.get("#s-grid").innerHTML, /16:15/);
+ assert.match(nodes.get("#s-grid").innerHTML, /Consultar en boletería/);
+ listeners["#s-date:change"]({target:{value:"2026-12-19"}});
+ assert.doesNotMatch(nodes.get("#s-grid").innerHTML, /16:15/);
+ listeners["#s-date:change"]({target:{value:""}});
+});
+
+test("el horario de hoy ya pasado es visible; mañana vuelve a reservarse", () => {
+ seed(); frozen="2026-12-15T18:30:00Z";
+ setRoute("La Quiaca",J);
+ assert.match(nodes.get("#s-grid").innerHTML, /<b>14:15<\/b><small>Ya salió/);
+ assert.doesNotMatch(nodes.get("#s-grid").innerHTML, /data-book="14:15"/);
+ listeners["#s-date:change"]({target:{value:"2026-12-16"}});
+ assert.match(nodes.get("#s-grid").innerHTML, /data-book="14:15" data-date="2026-12-16"/);
+ listeners["#s-date:change"]({target:{value:""}});
+});

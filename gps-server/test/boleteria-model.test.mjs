@@ -1,7 +1,7 @@
 // Boletería: salidas por boletería con los horarios publicados en el panel (ida y vuelta, y coches que pasan después de medianoche).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { departures, departed, ticketTimes, bestSeats, fareOf, boardingPlaces } from "../../src/boleteria/model.js";
+import { departures, departed, saleTimeClosed, ticketTimes, bestSeats, fareOf, boardingPlaces } from "../../src/boleteria/model.js";
 
 const ROUTES = [
   { id: "jj-lq", from: "San Salvador de Jujuy", to: "La Quiaca*", stops: ["Purmamarca", "Tilcara", "Humahuaca", "La Quiaca"], times: ["10:45", "23:00"],
@@ -64,4 +64,13 @@ test("la ventanilla que vende todas las localidades lista las salidas de la loca
   const deps = departures(ROUTES, "Humahuaca", "2026-12-20");
   assert.deepEqual([...new Set(deps.map((d) => d.routeId))].sort(), ["jj-lq", "lq-jj"]);
   assert.ok(deps.every((d) => d.stops[d.idx] === "Humahuaca" && d.dests.every((x) => x.idx > d.idx)));
+});
+
+test("venta por fecha de embarque: mismo horario visible, vencido hoy y habilitado mañana", () => {
+ const base = { date:"2026-12-20", time:"00:15", board:{date:"2026-12-19", min:23*60+15} };
+ assert.equal(saleTimeClosed(base,"2026-12-19",23*60+14),false);
+ assert.equal(saleTimeClosed(base,"2026-12-19",23*60+15),true);
+ assert.equal(saleTimeClosed(base,"2026-12-20",0),true);
+ const next={...base,date:"2026-12-21",board:{...base.board,date:"2026-12-20"}};
+ assert.equal(saleTimeClosed(next,"2026-12-19",23*60+16),false);
 });

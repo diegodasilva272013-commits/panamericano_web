@@ -7,7 +7,7 @@ import { SUPABASE } from "../scripts/config.js";
 import { mergeContent } from "../scripts/data.js";
 import { DEFAULT_CONTENT } from "../content/defaults.js";
 import { h, icon, toast, confirmBox } from "../admin/ui.js";
-import { departures, boardingPlaces, samePlace, departed, freeIn, fareOf, ticketTimes, money, short, docPretty, placeOf, mapSeats, mapFloors, seatPos, seatState, bestSeatsMap, freeInMap } from "./model.js";
+import { departures, boardingPlaces, samePlace, saleTimeClosed, freeIn, fareOf, ticketTimes, money, short, docPretty, placeOf, mapSeats, mapFloors, seatPos, seatState, bestSeatsMap, freeInMap } from "./model.js";
 import { printTickets, qrSvg, setPaper } from "./ticket.js";
 import * as off from "./offline.js";
 import { blockReasonField } from "./block-reason.js";
@@ -19,7 +19,7 @@ const app = document.getElementById("app");
 const sb = SUPABASE.url && SUPABASE.anonKey ? createClient(SUPABASE.url, SUPABASE.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "pm-boleteria-auth" } }) : null;
 
 const todayJ = () => new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(new Date());
-const nowMin = () => { const [hh, mm] = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date()).split(":").map(Number); return hh * 60 + mm; };
+const nowMin = () => { const [hh, mm] = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date()).split(":").map(Number); return hh * 60 + mm; };
 const addDays = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const dayLabel = (iso) => (iso === todayJ() ? "Hoy" : iso === addDays(todayJ(), 1) ? "Mañana" : iso === addDays(todayJ(), -1) ? "Ayer" : new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).format(new Date(iso + "T12:00:00Z")));
 const dm = (iso) => new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", day: "2-digit", month: "2-digit" }).format(new Date(String(iso).slice(0, 10) + "T12:00:00Z"));
@@ -165,16 +165,20 @@ function renderBoardTitle() { setText(els.boardTitle, boardOther() ? `Salidas de
 const boardAt = () => (S.me.sells_all && S.board ? S.board : S.me.boleteria);
 const boardOther = () => !samePlace(boardAt(), S.me.boleteria);
 
+let depRequest = 0;
+const notForSaleNow = (dep) => saleTimeClosed(dep, todayJ(), nowMin());
 async function loadDeps(quiet = false) {
-  const deps = departures(S.content.routes, boardAt(), S.date, S.cfg).filter((d) => S.date !== todayJ() || !departed(d, nowMin()));
+  const request = ++depRequest;
+  const deps = departures(S.content.routes, boardAt(), S.date, S.cfg);
   S.deps = deps;
   if (!quiet) { S.loading = true; render(); }
-  const results = await Promise.all(deps.map((d) => rpc("bol_trip_state", { p_route: d.routeId, p_date: d.date, p_time: d.time }).then((r) => [d.key, r], () => [d.key, null])));
+  const results = await Promise.all(deps.filter((dep) => !notForSaleNow(dep)).map((d) => rpc("bol_trip_state", { p_route: d.routeId, p_date: d.date, p_time: d.time }).then((r) => [d.key, r], () => [d.key, null])));
+  if (request !== depRequest) return;
   S.info = new Map(results.filter(([, v]) => v));
   S.loading = false;
   setText(els.status, `Actualizado ${hm(new Date())}`);
   if (S.sel && !S.deps.some((d) => d.key === S.sel)) { S.sel = null; draft = null; }
-  if (!S.sel && S.deps.length) selectDep(S.deps[0].key, false);
+  if (!S.sel && S.deps.length) selectDep((S.deps.find((dep) => !notForSaleNow(dep)) || S.deps[0]).key, false);
   // si el asiento elegido se ocupó en otro lado mientras tanto, se avisa y se propone otro
   if (draft) {
     const dep = S.deps.find((d) => d.key === draft.key), taken = S.info.get(draft.key)?.taken || [];
@@ -229,18 +233,19 @@ const freeCount = (dep) => { const info = S.info.get(dep.key); return info ? fre
 function renderList() {
   if (S.loading && !S.deps.length) { els.list.replaceChildren(h("p", { class: "hint" }, "Cargando salidas…")); return; }
   if (!S.deps.length) {
-    els.list.replaceChildren(h("div", { class: "empty" }, h("strong", {}, boardOther() ? (S.date === todayJ() ? `No quedan salidas hoy desde ${short(boardAt())}.` : `No hay salidas ese día desde ${short(boardAt())}.`)
-        : (S.date === todayJ() ? "No quedan salidas hoy desde esta boletería." : "No hay salidas ese día desde esta boletería.")),
+    els.list.replaceChildren(h("div", { class: "empty" }, h("strong", {}, boardOther() ? (S.date === todayJ() ? `No hay salidas programadas hoy desde ${short(boardAt())}.` : `No hay salidas ese día desde ${short(boardAt())}.`)
+        : (S.date === todayJ() ? "No hay salidas programadas hoy desde esta boletería." : "No hay salidas ese día desde esta boletería.")),
       h("p", { class: "hint" }, S.cfg.directOnly ? "Por ahora solo se venden servicios directos, de terminal a terminal." : "Elegí otro día arriba."))); return;
   }
   els.list.replaceChildren(...S.deps.map((d) => {
-    const info = S.info.get(d.key), free = freeCount(d), closed = info?.closed, pend = info?.map?.status === "pendiente";
+    const passed = notForSaleNow(d);
+    const info = S.info.get(d.key), free = passed ? null : freeCount(d), closed = passed || info?.closed, pend = info?.map?.status === "pendiente";
     const total = mapSeats(info?.map).length || 1;
     const pct = free == null ? 0 : Math.round(((total - free) / total) * 100);
     return h("button", { type: "button", role: "listitem", class: "dep" + (S.sel === d.key ? " is-sel" : "") + (closed || pend ? " is-closed" : "") + (free === 0 ? " is-full" : ""), onclick: () => selectDep(d.key) },
       h("span", { class: "dep__t" }, d.board ? d.board.time : d.time),
       h("span", { class: "dep__r" }, h("strong", {}, `Hacia ${short(d.route.to)}`), h("small", {}, depLine(d))),
-      h("span", { class: "dep__f" }, closed ? h("b", {}, "Cerrada") : pend ? h("b", {}, "Sin coche") : free == null ? "…" : h("span", {}, h("b", {}, String(free)), free === 1 ? " libre" : " libres"),
+      h("span", { class: "dep__f" }, passed ? h("b", {}, "Ya salió") : closed ? h("b", {}, "Cerrada") : pend ? h("b", {}, "Sin coche") : free == null ? "…" : h("span", {}, h("b", {}, String(free)), free === 1 ? " libre" : " libres"),
         h("i", { class: "dep__bar", "aria-hidden": "true" }, h("i", { style: `width:${pct}%` }))));
   }));
 }
@@ -287,6 +292,10 @@ function renderSale() {
       h("p", { class: "sale__route" }, `Servicio ${short(dep.route.from)} → ${short(dep.route.to)} de las ${dep.time} del ${dm(dep.date)}`,
         map.coach ? h("span", {}, " · coche ", h("b", {}, map.coach)) : "", arrive ? h("span", {}, ` · llega a ${short(placeOf(dep.route, b))} `, h("b", {}, arrive.time)) : "")),
     h("p", { class: "sale__free" }, h("b", {}, String(free)), ` libres hasta ${short(placeOf(dep.route, b))}`));
+  if (notForSaleNow(dep)) {
+    els.sale.replaceChildren(head, h("div", { class: "empty" }, h("strong", {}, "La salida de esta fecha ya pasó."), h("p", { class: "hint" }, "Elegí Mañana u Otra fecha para vender ese horario cuando esté programado.")));
+    return;
+  }
   if (info.closed) { els.sale.replaceChildren(head, h("div", { class: "empty" }, h("strong", {}, "Esta salida está cerrada."), h("p", { class: "hint" }, "La cerró la administración (coche fuera de servicio, feriado o cupo cerrado)."))); return; }
   if (map.status === "pendiente") { els.sale.replaceChildren(head, h("div", { class: "empty" }, h("strong", {}, "Asignación del coche pendiente."), h("p", { class: "hint" }, map.reason || "", " No se ofrecen asientos hasta que la diagramación cargue un coche con mapa validado."))); return; }
 
@@ -453,7 +462,8 @@ async function doUnblock() {
 // ---------------------------------------------------------------- vender
 let busy = false;
 async function sell(dep) {
-  if (busy || !draft.seats.length) return;
+  if (busy || !draft?.seats.length) return;
+  if (notForSaleNow(dep)) { renderSale(); return; }
   const fare = fareOf(dep.route, dep.idx, draft.to);
   if (draft.method === "mp_local" && !draft.ref) { toast("Escribí el número de operación de Mercado Pago.", "err"); return; }
   const typed = num(draft.price);
@@ -747,7 +757,10 @@ function offlineQuota(q, pkg, rerender) {
   const name = h("input", { placeholder: "Nombre y apellido (opcional)" }), doc = h("input", { placeholder: "DNI (opcional)", inputmode: "numeric" });
   const route = (pkg.routes || []).find((r) => r.id === q.route);
   const board = route ? ticketTimes(route, String(q.date).slice(0, 10), q.time, q.from_name, q.to_name).board : null;
+  const cutoffDep = { date: String(q.date).slice(0, 10), time: q.time, board };
+  if (notForSaleNow(cutoffDep)) return h("div", { class: "empty" }, h("strong", {}, q.time + " del " + dm(q.date) + ": ya salió."));
   const btn = h("button", { type: "button", class: "btn btn--primary", onclick: async () => {
+    if (notForSaleNow(cutoffDep)) { rerender(); return; }
     btn.disabled = true;
     try {
       const rec = await off.addSale({ id: crypto.randomUUID(), quota: q.id, seat: seat.value, name: name.value.trim(), doc: doc.value.trim(), method: "efectivo", price: Number(q.fare),
