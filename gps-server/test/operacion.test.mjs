@@ -102,6 +102,36 @@ test("el boletero no puede alterar el precio ni aplicar un descuento sin autoriz
   await assert.rejects(as(db, "authenticated", () => db.query(`insert into bol_discount_requests(ref) values ('x')`), ANA), /permission denied/);
 });
 
+test("estadísticas: cuenta asientos por motivo, agrupa variantes y conserva los liberados sin contarlos como ventas", async () => {
+  await db.exec(SQL("actualizar-2026-12-18-estadisticas-bloqueos.sql"));
+  // Otro viaje para no alterar los asientos usados en los demás ensayos.
+  const args = { p_route: "jj-lq", p_date: plus(DAY, 1), p_time: "09:30", p_from: 0, p_to: 3 };
+  const block = (p_seats, p_reason) => call(ANA, "bol_block", { ...args, p_seats, p_reason });
+  const a = await block(["1", "2"], "ABONO DOCENTE");
+  await block(["3"], "abono  docente");
+  await block(["4"], "BEGUP");
+  await block(["5"], "DISCAPACIDAD");
+  await block(["6"], "Equipo técnico");
+  await block(["7"], "equipo   técnico");
+  await block(["8"], "");
+  await block(["9"], "Fuera del rango");
+  await call(ANA, "bol_unblock", { p_blocks: [a.blocks[0].id] });
+  await q(`update bol_seat_blocks set blocked_at = case when seat = '9'
+    then timestamptz '2026-12-18 03:00:00+00' else timestamptz '2026-12-18 02:59:59+00' end
+    where trip_date = $1 and trip_time = '09:30' and route_id = 'jj-lq'`, [args.p_date]);
+  const dates = { p_from: "2026-12-17", p_to: "2026-12-17" };
+  const rows = await call(ADMIN, "bol_block_stats", dates);
+  assert.deepEqual(new Map(rows.map((r) => [r.reason?.toUpperCase() ?? null, [r.blocked, r.released]])), new Map([
+    ["ABONO DOCENTE", [3, 1]], ["BEGUP", [1, 0]], ["DISCAPACIDAD", [1, 0]], ["EQUIPO TÉCNICO", [2, 0]], [null, [1, 0]],
+  ]));
+  assert.deepEqual(await call(ADMIN, "bol_block_stats", { p_from: "2026-12-15", p_to: "2026-12-15" }), []);
+  await assert.rejects(call(ADMIN, "bol_block_stats", { ...dates, p_to: "2026-12-16" }), err(/^DATOS:/));
+  await assert.rejects(call(ANA, "bol_block_stats", dates), err(/^PERMISO:/));
+  await assert.rejects(rpc(db, "anon")("bol_block_stats", dates), /permission denied/);
+  assert.equal((await q("select count(*) from payments where code = $1", [a.code]))[0].count, 0);
+  assert.equal((await q("select count(*) from tickets where sale_code = $1", [a.code]))[0].count, 0);
+});
+
 // --------------------------------------------------------------------------------------------- horarios
 test("solo directos: las salidas retiradas no se venden, los tramos sin tarifa en la planilla tampoco (sin planilla, solo terminal a terminal), y la vuelta de las 14:15 sigue", async () => {
   await assert.rejects(sell(ANA, { p_time: "10:45", p_seats: ["5"] }), err(/fue retirada/));
