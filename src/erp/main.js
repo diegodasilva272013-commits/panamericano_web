@@ -10,6 +10,7 @@ import { inicio, reservas, salidas, pasajeros } from "./views-ops.js";
 import { cobros, gastos, finanzas } from "./views-money.js";
 import { ventas, vendedores, cupos, avisos } from "./views-bol.js";
 import { bloqueos } from "./views-bloqueos.js";
+import { comisiones } from "./views-comisiones.js";
 import { ventanillas, cajas, descuentos, coches, contingencia } from "./views-operacion.js";
 import { usuarios } from "./views-users.js";
 import { auditoria } from "./views-audit.js";
@@ -39,6 +40,7 @@ const VIEWS = [
   { id: "cupos", label: "Cupos externos", icon: "reservas", group: "Boletería", render: cupos, perm: ["boleteria.cupos"] },
   { id: "ventanillas", label: "Ventanillas", icon: "users", group: "Boletería", render: ventanillas, perm: ["usuarios.ver", "boleteria.ventas"] },
   { id: "cajas", label: "Cajas", icon: "coin", group: "Boletería", render: cajas, perm: ["boleteria.ventas"] },
+  { id: "comisiones", label: "Comisiones", icon: "coin", group: "Boletería", render: comisiones, perm: ["boleteria.comisiones"] },
   { id: "descuentos", label: "Descuentos", icon: "receipt", group: "Boletería", render: descuentos, badge: "descuentos", perm: ["boleteria.descuentos", "boleteria.ventas"] },
   { id: "contingencia", label: "Venta sin internet", icon: "alert", group: "Boletería", render: contingencia, perm: ["boleteria.contingencia"] },
   { id: "diagrama", label: "Diagramador", icon: "horarios", group: "Operación", render: diagramador, perm: ["servicios.diagrama"] },

@@ -1,3 +1,4 @@
+import { cashCommissionPanel } from "./views-comisiones.js";
 import { dailyDiagram } from "./daily-diagram.js";
 import { discountQuote } from "../shared/discount-inbox.js";
 // Gestión de la operación diaria de la boletería (actualizar-2026-12-14-boleteria-operacion.sql):
@@ -110,6 +111,7 @@ export function cajas(ctx) {
         kpi({ label: "Contado", value: c.open ? "—" : money(c.counted_cash), sub: c.open ? "" : "diferencia " + money(c.difference) }), kpi({ label: "Descuentos", value: money(t.discounts?.amount || 0), sub: `${t.discounts?.count || 0} venta(s)` })),
       c.close_note ? h("p", { class: "hint" }, "Nota del cierre: " + c.close_note) : null,
       table({ label: "Por medio de pago", rows: Object.entries(t.by_method || {}), cols: [{ h: "Medio", c: ([m]) => METHOD[m] || m }, { h: "Cobros", num: true, c: ([, v]) => money(v.cobros) }, { h: "Devoluciones", num: true, c: ([, v]) => money(v.devoluciones) }, { h: "Neto", num: true, c: ([, v]) => h("b", {}, money(v.neto)) }] }),
+      cashCommissionPanel(c.commission),
       h("p", { class: "lbl" }, "Movimientos"),
       table({ label: "Movimientos", empty: "Sin movimientos.", rows: c.payments, cols: [{ h: "Hora", c: (p) => hm(p.at) }, { h: "Venta", c: (p) => p.code }, { h: "Tipo", c: (p) => chip(p.kind === "cobro" ? "Cobro" : "Devolución", p.kind === "cobro" ? "ok" : "bad") }, { h: "Medio", c: (p) => METHOD[p.method] || p.method }, { h: "Importe", num: true, c: (p) => money(p.amount) }, { h: "Detalle", c: (p) => p.note }] }),
       h("p", { class: "lbl" }, "Boletos"),

@@ -11,6 +11,7 @@ import { h, icon, toast, confirmBox } from "../admin/ui.js";
 import { departures, boardingPlaces, samePlace, saleTimeClosed, freeIn, fareOf, ticketTimes, money, short, docPretty, placeOf, mapSeats, mapFloors, seatPos, seatState, freeInMap } from "./model.js";
 import { printTickets, qrSvg, setPaper } from "./ticket.js";
 import { printCashReport } from "./cash-report.js";
+import { commissionMoney, commissionRuleLabel, commissionTicketLabel, commissionDetail } from "../shared/commission-model.js";
 import { createDiscountInbox, discountQuote, moneyExact } from "../shared/discount-inbox.js";
 import * as off from "./offline.js";
 import { blockReasonField } from "./block-reason.js";
@@ -113,14 +114,15 @@ async function boot() {
   if (!S.caja) return openCajaScreen();
   S.me = await rpc("bol_me");
   const [directReady,counterReady]=await Promise.all([S.me.admin?rpc("bol_discount_direct_ready").catch(()=>false):false,rpc("bol_counter_payments_ready").catch(()=>false)]);
-  S.directDiscount=directReady===true;S.counterPayments=counterReady===true;
+  S.directDiscount=directReady===true;S.counterPayments=counterReady===true;S.commission=undefined;S.commissionRead=false;
   api("/api/pay/config").then((r) => { S.mp = !!r.json?.mp; render(); });
   shell();
+  void refreshCommission();
   loadDiscounts();
   loadDeps();
   syncOffline(true);
   clearInterval(pollTimer);
-  pollTimer = setInterval(async () => { if (S.caja && !document.hidden && !document.querySelector(".modal") && !S.offline) { await refreshCounterContent(); if(S.caja&&!busy&&!draft?.discInput?.sending){loadDeps(true);loadDiscounts();} } }, POLL_MS);
+  pollTimer = setInterval(async () => { if (S.caja && !document.hidden && !document.querySelector(".modal") && !S.offline) { void refreshCommission(); await refreshCounterContent(); if(S.caja&&!busy&&!draft?.discInput?.sending){loadDeps(true);loadDiscounts();} } }, POLL_MS);
   window.removeEventListener("online", onWindowOnline);
   window.addEventListener("online", onWindowOnline);
 }
@@ -197,6 +199,22 @@ const canSellAll = () => !!S.me?.sells_all && samePlace(S.me.boleteria,"San Salv
 const boardAt = () => (canSellAll() && S.board ? S.board : S.me.boleteria);
 const boardOther = () => !samePlace(boardAt(), S.me.boleteria);
 
+let commissionRequest = 0;
+const commissionText = () => S.commissionRead ? "Comisión de esta boletería: " + commissionRuleLabel(S.commission) : "Comisión: sin lectura disponible.";
+async function refreshCommission() {
+  const cajaId=S.caja?.id;if(!cajaId||S.offline)return;
+  const req=++commissionRequest;
+  try {
+    const r=await rpc("bol_commission_current");
+    if(req!==commissionRequest||S.caja?.id!==cajaId)return;
+    S.commission=r;S.commissionRead=true;
+  } catch {
+    if(req!==commissionRequest||S.caja?.id!==cajaId)return;
+    S.commission=undefined;S.commissionRead=false;
+  }
+  const node=els.sale?.querySelector("[data-commission-rule]");
+  if(node)setText(node,commissionText());
+}
 let depRequest = 0, contentLoading=false;
 async function refreshCounterContent(){
  if(contentLoading||!S.caja||busy||draft?.discInput?.sending)return;
@@ -501,7 +519,7 @@ function renderSale() {
   const form = h("form", { class: "sale__form", onsubmit: (e) => { e.preventDefault(); sell(dep); } },
     h("div", { class: "sale__cols" },
       h("div", { class: "sale__left" }, modes, h("p", { class: "lbl" }, "Hasta dónde viaja"), dests, qty, plan, legend),
-      h("div", { class: "sale__right" }, pax, price, discBox, h("p", { class: "lbl" }, "Cómo paga"), pay, extra, go,
+      h("div", { class: "sale__right" }, pax, price, h("p",{class:"hint", "data-commission-rule":"1"},commissionText()), discBox, h("p", { class: "lbl" }, "Cómo paga"), pay, extra, go,
         h("p", { class: "hint kbd" }, "Primero se guarda y se cobra la venta; después se imprime el boleto (si no sale, se reimprime desde el comprobante o el historial)."))));
   replaceSale(head, form);
 }
@@ -704,6 +722,17 @@ function cajaKpis(c) {
 }
 const byMethod = (t) => h("div", { class: "tbl" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Medio de pago"), h("th", { class: "num" }, "Cobros"), h("th", { class: "num" }, "Devoluciones"), h("th", { class: "num" }, "Neto"))),
   h("tbody", {}, ...Object.entries(t.by_method || {}).map(([m, v]) => h("tr", {}, h("td", {}, METHOD[m] || m), h("td", { class: "num" }, money(v.cobros)), h("td", { class: "num" }, money(v.devoluciones)), h("td", { class: "num" }, h("b", {}, money(v.neto))))))));
+function commissionCaja(raw) {
+  const c=commissionDetail(raw);
+  if(!c)return h("p",{class:"hint"},"Comisiones no disponibles para este informe.");
+  const n=Number(c.unknown_issued)+Number(c.unknown_reversed);
+  const rows=[...c.issued.map(t=>({key:"Emitido",...t})),...c.reversals.map(t=>({key:"Reversión",...t}))];
+  return h("div",{class:"closebox"},h("p",{class:"lbl"},"Comisiones de la caja"),
+    h("div",{class:"kpis"},kpi("Registradas",commissionMoney(c.earned)),kpi("Revertidas",commissionMoney(c.reversed)),kpi("Saldo registrado",commissionMoney(c.net_accrued),n?"Parcial: "+n+" por revisar":"No altera efectivo esperado")),
+    h("details",{class:"prev"},h("summary",{},"Ver detalle por boleto"),
+      ...rows.map(t=>h("p",{class:"hint"},t.key+" · "+t.code+" · asiento "+t.seat+(t.boleteria?" · "+t.boleteria:"")+" · "+commissionTicketLabel(t)))),
+    h("p",{class:"hint"},"El saldo de comisiones se registra por separado. No se descuenta de la caja."));
+}
 async function loadCaja() {
   els.caja.replaceChildren(h("p", { class: "hint" }, "Cargando la caja…"));
   const cajaId = S.caja?.id; if (!cajaId) return;
@@ -732,6 +761,7 @@ async function loadCaja() {
       h("div", {}, cashFormatControl(), h("button", { type: "button", class: "btn btn--ghost", onclick: () => printCashSession(c.id) }, icon("descargar", 16), "Imprimir informe completo"))),
     pendingWindow ? h("div", { class: "closebox switch-notice" }, h("b", {}, `Destino elegido: ${pendingWindow.boleteria} · ${pendingWindow.name}`), h("p", {}, "Contá el efectivo de la caja actual y cerrala para abrir la nueva."), h("button", { type: "button", class: "btn btn--ghost btn--sm", onclick: () => { pendingWindow = null; loadCaja(); } }, "Cancelar cambio")) : null,
     cajaKpis(c), byMethod(c.totals),
+    commissionCaja(c.commission),
     h("div", { class: "closebox" }, h("p", { class: "lbl" }, "Cierre del turno"),
       h("label", { class: "recv" }, h("span", {}, "Efectivo contado"), counted, h("span", {}, "Diferencia"), diff), note, closeBtn,
       h("p", { class: "hint" }, "Se cierra tu caja, no la de los demás. Una caja cerrada se puede consultar pero no recibe ventas: para seguir vendiendo, abrí otra.")),
