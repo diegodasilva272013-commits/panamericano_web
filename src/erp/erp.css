@@ -333,3 +333,14 @@ a.btn{text-decoration:none}
 .filters .field{min-width:150px}
 .h2{font:700 22px var(--f-display);margin:28px 0 10px}
 b.neg{color:#b81812}
+
+
+/* Bandeja de autorizaciones, visible en cualquier pantalla de Gestión. */
+.disc-inbox-button{border:1px solid currentColor;border-radius:7px;padding:7px 10px;font:700 12px/1.2 Arial,sans-serif;color:inherit;white-space:nowrap;background:transparent}
+.disc-inbox-button.has-pending{background:#e8261f;color:#fff;border-color:#e8261f}
+.disc-inbox{position:fixed;box-sizing:border-box;inset:0;margin:auto;width:min(640px,calc(100vw - 28px));max-height:85dvh;overflow:auto;padding:18px;background:#f6f1e3;color:#1c1813;border:2px solid #1c1813;border-radius:12px;box-shadow:0 20px 70px #0007;text-align:left}
+.disc-inbox::backdrop{background:#0008}.disc-inbox header{display:flex;align-items:center;justify-content:space-between;gap:12px}.disc-inbox h2{font-size:21px;margin:0}.disc-inbox p{line-height:1.35;margin:7px 0;overflow-wrap:anywhere}
+.disc-inbox-card{border:1px solid #a69c88;border-radius:9px;padding:12px;margin:10px 0}.disc-inbox-card h3{font-size:17px;margin:0}
+.disc-inbox-card input{box-sizing:border-box;width:100%;min-height:36px;padding:6px;border:1px solid #aaa;background:white;border-radius:6px;color:#111}
+.disc-inbox-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.disc-inbox-actions button{flex:1;min-width:100px}.disc-inbox-list>.btn{margin:5px}
+@media(max-width:520px){.disc-inbox{padding:12px}.disc-inbox h2{font-size:18px}.disc-inbox-button{font-size:11px;white-space:normal}}

@@ -1,3 +1,4 @@
+import { createDiscountInbox } from "../shared/discount-inbox.js";
 import { configured, getSession, signIn, signOut, accessMe, loadAll, sb } from "./api.js";
 import { h, icon, toast, confirmBox, plainErr } from "../admin/ui.js";
 import { bookings, todayJ, pending, orphanPayments, addDays, money } from "./model.js";
@@ -109,7 +110,7 @@ function loginScreen(error) {
 const messageScreen = (title, text, ...btns) => app.replaceChildren(entry([h("h1", {}, title), h("p", { class: "lead" }, text), ...btns]));
 const retry = () => h("button", { class: "btn btn--primary", type: "button", onclick: () => boot() }, "Reintentar");
 
-let discPending = [], discTimer = null;   // descuentos esperando autorización (ver watchDiscounts)
+let discPending = [], discTimer = null, discountInbox = null;   // descuentos esperando autorización (ver watchDiscounts)
 /* ---------- armazón ---------- */
 function badges() {
   if (!navEl) return;
@@ -119,6 +120,11 @@ function badges() {
 const stamp = () => { if (stampEl) stampEl.textContent = "Actualizado " + new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Argentina/Jujuy" }).format(loadedAt); };
 
 function shell() {
+  discountInbox?.stop();discountInbox=null;
+  if(me.can("boleteria.descuentos")) discountInbox=createDiscountInbox({
+    rpc:async(fn,args)=>{const {data,error}=await sb.rpc(fn,args);if(error)throw error;return data;},
+    errorText:plainErr,openDetails:()=>ctx.go("descuentos"),onPending:rows=>{discPending=rows;badges();}
+  });
   main = h("main", { class: "main main--erp", id: "main", tabindex: "-1" });
   navEl = h("nav", { class: "side__nav", "aria-label": "Secciones" });
   let last = null;
@@ -134,9 +140,9 @@ function shell() {
       h("div", { class: "side__foot" }, h("small", {}, me.name && me.name !== user.email ? h("strong", { class: "block" }, me.name) : null, user.email),
         me.apps?.web && h("a", { class: "link", href: "/admin" }, icon("external", 16), "Editar la web"),
         me.apps?.boleteria && h("a", { class: "link", href: "/boleteria" }, icon("external", 16), "Ir a Boletería"),
-        h("button", { type: "button", class: "link", onclick: async () => { await signOut(); user = null; clearInterval(timer); clearInterval(fleetTimer); fleet.clear(); await boot(); } }, icon("logout", 17), "Cerrar sesión"))));
+        h("button", { type: "button", class: "link", onclick: async () => { await signOut(); user = null; clearInterval(timer); clearInterval(fleetTimer); discountInbox?.stop(); discountInbox=null; discPending=[]; fleet.clear(); await boot(); } }, icon("logout", 17), "Cerrar sesión"))));
   app.replaceChildren(h("div", { class: "layout erp" }, h("a", { class: "skip", href: "#main" }, "Saltar al contenido"), sideEl,
-    h("div", { class: "content" }, h("header", { class: "top top--erp" }, stampEl, refreshBtn), main)));
+    h("div", { class: "content" }, h("header", { class: "top top--erp" }, discountInbox?.button, stampEl, refreshBtn), main)));
   badges(); stamp();
 }
 
@@ -166,6 +172,7 @@ function route() {
 
 /* ---------- arranque ---------- */
 export async function boot() {
+  discountInbox?.stop();discountInbox=null;discPending=[];
   if (!configured) return messageScreen("Falta conectar la base de datos", "Este sistema usa la misma base de datos que la web. Seguí los pasos del README, sección «Panel de administración».");
   let session;
   try { session = await getSession(); } catch (e) { return messageScreen("No pudimos cargar", plainErr(e), retry()); }
@@ -188,25 +195,7 @@ export async function boot() {
   route();
   clearInterval(timer); timer = setInterval(autoRefresh, 30000);
   if (me.can("flota.ver")) watchFleetBadge();
-  if (me.can("boleteria.descuentos")) watchDiscounts();
-}
-
-// Pedidos de descuento de las ventanillas: insignia en el menú y aviso en pantalla cuando llega uno nuevo, esté donde esté.
-function watchDiscounts() {
-  clearInterval(discTimer);
-  let first = true;
-  const refresh = async () => {
-    try {
-      const { data, error } = await sb.rpc("bol_discount_list", { p_status: "pendiente" });
-      if (error) throw error;
-      const known = new Set(discPending.map((d) => d.id));
-      discPending = data || [];
-      if (!first) discPending.filter((d) => !known.has(d.id)).forEach((d) =>
-        toast(`${d.window} pide descuento: ${d.pax} ${d.pax === 1 ? "pasaje" : "pasajes"}${d.requested_price != null ? ` a ${money(d.requested_price)} c/u` : ""}. Aprobalo en Descuentos.`, "ok", 15000));
-      first = false; badges();
-    } catch { /* descuentos sin activar o sin conexión */ }
-  };
-  refresh(); discTimer = setInterval(() => { if (!document.hidden && user) refresh(); }, 10000);
+  
 }
 
 // La insignia de alertas del menú: se carga en segundo plano y se actualiza sola. Si la flota todavía no está activada en la base, no aparece y no molesta.
@@ -220,3 +209,4 @@ addEventListener("hashchange", () => { if (user && main && document.body.contain
 document.addEventListener("visibilitychange", autoRefresh);
 addEventListener("online", autoRefresh);
 boot();
+

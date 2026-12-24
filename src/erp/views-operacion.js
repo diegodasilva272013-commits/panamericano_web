@@ -1,3 +1,4 @@
+import { discountQuote } from "../shared/discount-inbox.js";
 // Gestión de la operación diaria de la boletería (actualizar-2026-12-14-boleteria-operacion.sql):
 // ventanillas, cajas por turno, descuentos con autorización, catálogo de coches y diagramación, y venta sin internet.
 // La base decide quién puede qué; estas pantallas solo muestran y piden.
@@ -18,6 +19,7 @@ const failed = (out, e) => put(out, h("div", { class: "empty" }, h("strong", {},
 const num = (v) => Number(String(v ?? "").replace(/\./g, "").replace(",", ".")) || 0;
 const METHOD = { efectivo: "Efectivo", mercadopago: "Mercado Pago", transferencia: "Transferencia", tarjeta: "Tarjeta", otro: "Otro" };
 
+const central = name => String(name||"").trim().toLowerCase()==="san salvador de jujuy";
 /* =========================================================== VENTANILLAS */
 export function ventanillas(ctx) {
   const out = h("div", { class: "vstack" });
@@ -45,24 +47,23 @@ export function ventanillas(ctx) {
   function form(w) {
     const bols = [...new Set([...(ctx.data().content.boleterias || []).map((b) => b.name), ...(ctx.data().content.routes || []).flatMap((r) => [...(r.pre || []), r.from])])];
     const f = { name: input({ label: "Nombre", value: w?.name || "", placeholder: "Por ejemplo: Jujuy · Ventanilla 1", max: 60 }),
-      bol: input({ label: "Boletería (donde suben los pasajeros)", options: bols.map((b) => [b, b]), value: w?.boleteria || bols[0] }),
-      active: input({ label: "Estado", options: [["1", "Activa"], ["0", "Desactivada"]], value: w && !w.active ? "0" : "1" }),
-      // por ejemplo, la terminal de San Salvador de Jujuy vende pasajes que suben en Perico, Tilcara, La Quiaca, etc.
-      all: input({ label: "Qué pasajes vende", options: [["0", "Solo los que suben en su boletería"], ["1", "Los de todas las localidades"]], value: w?.sells_all ? "1" : "0" }) };
+      bol: input({ label: "Boletería (donde se cobra)", options: bols.map((b) => [b, b]), value: w?.boleteria || bols[0] }),
+      active: input({ label: "Estado", options: [["1", "Activa"], ["0", "Desactivada"]], value: w && !w.active ? "0" : "1" }) };
+    const scopeLabel=h("p",{class:"hint"});const updateScope=()=>{scopeLabel.textContent=central(f.bol.get())?"San Salvador de Jujuy: vende desde todas las localidades. Todo se rinde en esta caja.":"Esta ventanilla solo vende desde su propia localidad.";};f.bol.input.addEventListener("change",updateScope);updateScope();
     const assigned = new Set((w?.users || []).map((u) => u.user_id));
     const checks = people.map((p) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: assigned.has(p.id), "data-id": p.id }), h("span", {}, p.name, h("small", { class: "sub block" }, p.sub))));
     const save = h("button", { type: "submit", class: "btn btn--primary" }, "Guardar");
     const fm = h("form", { class: "payform payform--flat", onsubmit: async (e) => {
       e.preventDefault(); save.disabled = true;
       try {
-        const saved = await rpc("bol_window_save", { p_id: w?.id || null, p_name: f.name.get(), p_boleteria: f.bol.get(), p_active: f.active.get() === "1", p_sells_all: f.all.get() === "1" });
+        const saved = await rpc("bol_window_save", { p_id: w?.id || null, p_name: f.name.get(), p_boleteria: f.bol.get(), p_active: f.active.get() === "1", p_sells_all: central(f.bol.get()) });
         for (const c of fm.querySelectorAll("input[data-id]")) {
           const on = c.checked, was = assigned.has(c.dataset.id);
           if (on !== was) await rpc("bol_window_assign", { p_window: saved.id, p_user: c.dataset.id, p_on: on });
         }
         dr.close(); toast("Ventanilla guardada.", "ok"); load();
       } catch (x) { toast(why(x), "err", 8000); save.disabled = false; }
-    } }, f.name.el, f.bol.el, f.active.el, f.all.el,
+    } }, f.name.el, f.bol.el, f.active.el, scopeLabel,
       h("small", { class: "hint" }, "«Todas las localidades»: vende pasajes que suben en cualquier parada. La venta y el cobro quedan en esta ventanilla y su caja."),
       h("p", { class: "lbl" }, "Quiénes pueden trabajar acá"), ...(checks.length ? checks : [h("p", { class: "hint" }, "Primero creá los usuarios en Vendedores y guardas o en Usuarios y permisos.")]),
       h("div", { class: "payform__act" }, save));
@@ -132,7 +133,7 @@ export function descuentos(ctx) {
         table({ label: "Descuentos", empty: "No hay pedidos de descuento.", rows: list, onRow: (d) => detail(d), cols: [
           { h: "Pedido", c: (d) => h("span", {}, h("strong", { class: "mono" }, d.ref), h("small", { class: "sub block" }, stamp(d.created_at))) },
           { h: "Ventanilla", c: (d) => h("span", {}, d.window, h("small", { class: "sub block" }, d.requested_by)) },
-          { h: "Venta", c: (d) => h("span", {}, `${d.pax} ${d.pax === 1 ? "pasaje" : "pasajes"} · ${d.from} → ${d.to}${d.requested_price != null ? ` · pide ${money(d.requested_price)} c/u` : ""}`, h("small", { class: "sub block" }, `${fmtDay(String(d.date).slice(0, 10))} ${d.time} · ${d.reason}`)) },
+          { h: "Venta", c: (d) => h("span", {}, `${d.pax} ${d.pax === 1 ? "pasaje" : "pasajes"} · ${d.from} → ${d.to}${d.requested_price != null ? ` · pide ${discountQuote(d)?.pct.toLocaleString("es-AR")??"—"}% · ${money(d.requested_price)} c/u` : ""}`, h("small", { class: "sub block" }, `${fmtDay(String(d.date).slice(0, 10))} ${d.time} · ${d.reason}`)) },
           { h: "Total", num: true, c: (d) => money(d.original_total) }, { h: "Descuento", num: true, c: (d) => (d.discount_amount != null ? "−" + money(d.discount_amount) : "—") },
           { h: "Estado", c: (d) => chip(...ST[d.status]) }] }),
         h("p", { class: "hint" }, "Al aprobar, a la ventanilla le llega el aviso en su pantalla y cobra: no hay códigos para pasar. La autorización sirve una sola vez, en esa caja y para esos asientos, y vence. Si la revocás, deja de servir."));
@@ -148,7 +149,7 @@ export function descuentos(ctx) {
     const body = h("div", { class: "vstack" },
       h("p", {}, h("strong", {}, `${d.pax} pasajes · ${d.from} → ${d.to}`), ` · ${fmtDay(String(d.date).slice(0, 10))} ${d.time} · asientos ${d.seats.join(", ")}`),
       h("p", {}, `Pidió ${d.requested_by} (${d.window}) · motivo: ${d.reason} · tarifa ${money(d.fare)} × ${d.pax} = ${money(d.original_total)}`),
-      d.requested_price != null ? h("p", {}, h("strong", {}, `Pide cobrar ${money(d.requested_price)} por pasaje: ${money(d.requested_total)} en total (−${money(d.original_total - d.requested_total)})`)) : null,
+      d.requested_price != null ? h("p", {}, h("strong", {}, `Pide ${discountQuote(d)?.pct.toLocaleString("es-AR")??"—"}% de descuento: cobrar ${money(d.requested_price)} por pasaje, ${money(d.requested_total)} en total (−${money(d.original_total - d.requested_total)})`)) : null,
       d.decided_by ? h("p", { class: "hint" }, `${ST[d.status][0]} por ${d.decided_by} ${stamp(d.decided_at)}${d.decision_note ? " · " + d.decision_note : ""}`) : null,
       d.applied ? h("p", {}, `Aplicado por ${d.applied.applied_by} en la venta ${d.sale}: ${money(d.applied.original_total)} − ${money(d.applied.discount_amount)} = ${money(d.applied.final_total)}${d.applied.reverted_at ? ` · revertido ${stamp(d.applied.reverted_at)} por ${d.applied.reverted_by}: ${d.applied.revert_reason}` : ""}`) : null,
       d.status === "pendiente" && can ? h("div", { class: "vstack" }, h("p", { class: "lbl" }, "Autorizar"), h("div", { class: "grid2" }, kind.el, val.el), h("div", { class: "grid2" }, mins.el, note.el)) : null,
@@ -310,3 +311,4 @@ export function contingencia(ctx) {
   return h("div", { class: "page" }, pageHead("Venta sin internet", "Equipos de las ventanillas, asientos apartados para un corte de internet y lo que hay que conciliar.",
     can && h("button", { type: "button", class: "btn btn--primary", onclick: assign }, icon("plus", 18), "Apartar asientos")), out);
 }
+

@@ -11,3 +11,7 @@ self.addEventListener("fetch", (e) => {
   if (!shell) return;
   e.respondWith(fetch(r).then((res) => { if (res.ok) { const c = res.clone(); caches.open(CACHE).then((k) => k.put(r, c)); } return res; }).catch(() => caches.match(r).then((m) => m || caches.match("/boleteria"))));
 });
+
+// Al tocar un aviso de descuento vuelven al mostrador autenticado.
+self.addEventListener("notificationclick", e=>{e.notification.close();e.waitUntil(self.clients.matchAll({type:"window",includeUncontrolled:true}).then(async list=>{const client=list.find(c=>new URL(c.url).pathname.startsWith("/boleteria"));if(client)return client.focus();return self.clients.openWindow("/boleteria");}));});
+
