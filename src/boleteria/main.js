@@ -1,3 +1,4 @@
+import { defaultDepartureFilters, boardTime, destinationFor, departureFree, filterDepartures } from "./departure-filter.js";
 // Boletería: venta en el mostrador, por ventanilla y con caja por turno.
 // Salidas del día a la izquierda; a la derecha el coche (mapa real si la salida tiene coche asignado), el pasajero y el cobro.
 // Todo lo que valida plata, asientos, permisos y descuentos lo hace la base; acá solo se arma el pedido.
@@ -58,15 +59,15 @@ const DEV_SHORT = DEVICE.replace(/-/g, "").slice(0, 4).toUpperCase();
 setPaper(EQ.paper);
 
 // ---------------------------------------------------------------- estado
-const S = { me: null, content: null, cfg: {}, date: todayJ(), deps: [], info: new Map(), sel: null, tab: "vender", mp: false, loading: false, caja: null, discounts: [], offline: false, pkg: null, board: "" };
+const S = { me: null, content: null, contentStamp: null, cfg: {}, date: todayJ(), deps: [], info: new Map(), sel: null, tab: "vender", mp: false, directDiscount: false, counterPayments: false, loading: false, caja: null, discounts: [], offline: false, pkg: null, board: "", filters: defaultDepartureFilters() };
 let draft = null;
 let pendingWindow = null, pollTimer = null, adminInbox = null;
 function adminDiscountControl(){adminInbox?.stop();adminInbox=null;if(!S.me?.admin)return null;adminInbox=createDiscountInbox({rpc,errorText:why,onDecision:()=>loadDiscounts()});return adminInbox.button;}
 function resetWindowDraft() {
   ++depRequest; clearTimeout(discTimer); clearInterval(pollTimer);
-  S.board = ""; S.sel = null; draft = null; S.deps = []; S.info = new Map(); S.discounts = []; S.tab = "vender"; S.loading = false;
+  S.board = ""; S.filters=defaultDepartureFilters(); S.sel = null; draft = null; S.deps = []; S.info = new Map(); S.discounts = []; S.tab = "vender"; S.loading = false;
 }
-const newDraft = (dep) => ({ key: dep.key, to: dep.dests.at(-1).idx, n: 0, seats: [], manual: true, people: [], price: "", method: "efectivo", received: "", ref: "", mode: "vender", blockSel: [], releaseSel: [], reason: "", discount: null, discInput: {kind:"porcentaje",value:"",reason:"",open:false,sending:false} });
+const newDraft = (dep) => ({ key: dep.key, to: dep.dests.at(-1).idx, n: 0, seats: [], manual: true, people: [], price: "", method: "efectivo", received: "", ref: "", payConfirmedFor: null, mode: "vender", blockSel: [], releaseSel: [], reason: "", discount: null, discInput: {kind:"porcentaje",value:"",reason:"",open:false,sending:false} });
 
 // ---------------------------------------------------------------- entrar
 function loginScreen(msg = "") {
@@ -90,7 +91,7 @@ function loginScreen(msg = "") {
 }
 
 async function boot() {
-  adminInbox?.stop();adminInbox=null;
+  adminInbox?.stop();adminInbox=null;S.directDiscount=false;S.counterPayments=false;
   if (!sb) { app.replaceChildren(h("main", { class: "bol-entry" }, h("section", { class: "bol-entry__form" }, h("h2", {}, "Falta conectar la base de datos."), h("p", {}, "Configurá Supabase en Vercel.")))); return; }
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw-boleteria.js", { scope: "/boleteria" }).catch(() => {});
   let session = null;
@@ -104,19 +105,22 @@ async function boot() {
     await sb.auth.signOut(); return loginScreen(why(e));
   }
   if (S.me.role === "guarda") { location.href = "/guarda"; return; }
-  const { data: row } = await sb.from("site_content").select("data").eq("id", "main").maybeSingle();
+  const { data: row } = await sb.from("site_content").select("data,updated_at").eq("id", "main").maybeSingle();
+  S.contentStamp=row?.updated_at||null;
   S.content = mergeContent(structuredClone(DEFAULT_CONTENT), row?.data || {});
   S.cfg = S.content.booking || {};
   S.caja = await rpc("bol_cash_current").catch(() => null);
   if (!S.caja) return openCajaScreen();
   S.me = await rpc("bol_me");
+  const [directReady,counterReady]=await Promise.all([S.me.admin?rpc("bol_discount_direct_ready").catch(()=>false):false,rpc("bol_counter_payments_ready").catch(()=>false)]);
+  S.directDiscount=directReady===true;S.counterPayments=counterReady===true;
   api("/api/pay/config").then((r) => { S.mp = !!r.json?.mp; render(); });
   shell();
   loadDiscounts();
   loadDeps();
   syncOffline(true);
   clearInterval(pollTimer);
-  pollTimer = setInterval(() => { if (S.caja && !document.hidden && !document.querySelector(".modal") && !S.offline) { loadDeps(true); loadDiscounts(); } }, POLL_MS);
+  pollTimer = setInterval(async () => { if (S.caja && !document.hidden && !document.querySelector(".modal") && !S.offline) { await refreshCounterContent(); if(S.caja&&!busy&&!draft?.discInput?.sending){loadDeps(true);loadDiscounts();} } }, POLL_MS);
   window.removeEventListener("online", onWindowOnline);
   window.addEventListener("online", onWindowOnline);
 }
@@ -167,9 +171,9 @@ function shell() {
   const tabs = h("div", { class: "tabs2", role: "tablist" }, tab("vender", "reservas", "Vender"), tab("caja", "coin", "Mi caja"), tab("historial", "historial", "Historial"), tab("equipo", "ajustes", "Equipo"));
   // ventanilla que vende pasajes de todas las localidades: elige dónde sube el pasajero (por defecto, su boletería)
   const pick = canSellAll() ? h("label", { class: "boardpick" }, h("span", {}, "Sube en"),
-    h("select", { "aria-label": "Localidad donde sube el pasajero", onchange: (e) => { S.board = e.target.value; S.sel = null; draft = null; renderBoardTitle(); loadDeps(); } },
+    h("select", { "aria-label": "Localidad donde sube el pasajero", onchange: (e) => { S.board = e.target.value; S.filters=defaultDepartureFilters(); S.sel = null; draft = null; renderBoardTitle(); loadDeps(); } },
       ...boardingPlaces(S.content.routes, S.me.boleteria).map((p) => h("option", { value: p, selected: samePlace(p, boardAt()) }, p)))) : null;
-  els = { boardTitle: h("h1", {}), boardPick: pick, day, tabs, list: h("div", { class: "deps", role: "list" }), sale: h("section", { class: "sale", "aria-live": "polite" }),
+  els = { boardTitle: h("h1", {}), boardPick: pick, day, filters:h("div",{class:"depfilters"}), tabs, list: h("div", { class: "deps", role: "list" }), sale: h("section", { class: "sale", "aria-live": "polite" }),
     caja: h("section", { class: "caja", hidden: true }), hist: h("section", { class: "caja", hidden: true }), equipo: h("section", { class: "caja", hidden: true }),
     status: h("span", { class: "top__st" }), pend: h("button", { type: "button", class: "top__pend", hidden: true, onclick: () => { S.tab = "equipo"; render(); loadEquipo(); } }) };
   app.replaceChildren(h("div", { class: "erp bol" },
@@ -180,7 +184,7 @@ function shell() {
       h("div", { class: "top__me" }, adminDiscountControl(), fullscreenControl(), els.pend, els.status, h("span", {}, S.me.name, h("small", { class: "block sub" }, `Caja desde ${hm(S.caja.opened_at)}`)),
         h("button", { type: "button", class: "link", onclick: async () => { await sb.auth.signOut(); location.reload(); } }, icon("logout", 16), "Salir"))),
     h("main", { class: "bol__main" },
-      h("div", { class: "board" }, h("div", { class: "board__head" }, els.boardTitle, els.boardPick, canSellAll() ? h("p",{class:"board-cash-note"},"Cambiar el lugar donde sube NO cambia esta caja.") : null, day), els.list),
+      h("div", { class: "board" }, h("div", { class: "board__head" }, els.boardTitle, els.boardPick, canSellAll() ? h("p",{class:"board-cash-note"},"Cambiar el lugar donde sube NO cambia esta caja.") : null, day, els.filters), els.list),
       els.sale, els.caja, els.hist, els.equipo)));
   renderBoardTitle();
   render();
@@ -193,7 +197,26 @@ const canSellAll = () => !!S.me?.sells_all && samePlace(S.me.boleteria,"San Salv
 const boardAt = () => (canSellAll() && S.board ? S.board : S.me.boleteria);
 const boardOther = () => !samePlace(boardAt(), S.me.boleteria);
 
-let depRequest = 0;
+let depRequest = 0, contentLoading=false;
+async function refreshCounterContent(){
+ if(contentLoading||!S.caja||busy||draft?.discInput?.sending)return;
+ const cashId=S.caja.id;contentLoading=true;
+ try{
+  const {data:row,error}=await sb.from("site_content").select("data,updated_at").eq("id","main").maybeSingle();
+  if(error||!row?.data||S.caja?.id!==cashId||busy||draft?.discInput?.sending||row.updated_at===S.contentStamp)return;
+  const next=mergeContent(structuredClone(DEFAULT_CONTENT),row.data), currentDep=S.deps.find(d=>d.key===S.sel);
+  const changed=currentDep&&(JSON.stringify(currentDep.route)!==JSON.stringify(next.routes.find(r=>r.id===currentDep.route.id))||JSON.stringify(S.cfg)!==JSON.stringify(next.booking||{}));
+  S.content=next;S.cfg=next.booking||{};S.contentStamp=row.updated_at;
+  if(changed){if(draft?.seats.length||draft?.blockSel.length||draft?.releaseSel.length)toast("Administración cambió este servicio. Revisá horario, destino y tarifa y volvé a elegir los asientos; no se cobró nada.","err",10000);S.sel=null;draft=null;}
+  const pick=els.boardPick?.querySelector("select");if(pick){
+    const places=boardingPlaces(next.routes,S.me.boleteria);
+    if(S.board&&!places.some(p=>samePlace(p,S.board))){S.board="";S.sel=null;draft=null;S.filters=defaultDepartureFilters();}
+    pick.replaceChildren(...places.map(p=>h("option",{value:p,selected:samePlace(p,boardAt())},p)));renderBoardTitle();
+  }
+ }catch{/* Conserva los datos anteriores si no hay conexión; la base valida la venta. */}
+ finally{contentLoading=false;}
+}
+
 const notForSaleNow = (dep) => saleTimeClosed(dep, todayJ(), nowMin());
 async function loadDeps(quiet = false) {
   const request = ++depRequest;
@@ -206,7 +229,7 @@ async function loadDeps(quiet = false) {
   S.loading = false;
   setText(els.status, `Actualizado ${hm(new Date())}`);
   if (S.sel && !S.deps.some((d) => d.key === S.sel)) { S.sel = null; draft = null; }
-  if (!S.sel && S.deps.length) selectDep((S.deps.find((dep) => !notForSaleNow(dep)) || S.deps[0]).key, false);
+  if(!S.sel) selectFirstVisible();
   // Si un asiento se ocupa, se desmarca solamente ese asiento; nunca elegir otro sin el boletero.
   if (draft) {
     const dep = S.deps.find((d) => d.key === draft.key), taken = S.info.get(draft.key)?.taken || [];
@@ -239,6 +262,7 @@ function selectDep(key, doRender = true) {
   S.sel = key;
   const dep = S.deps.find((d) => d.key === key);
   draft = dep ? newDraft(dep) : null;
+  if(draft){const target=destinationFor(dep,S.filters);if(target)draft.to=target.idx;}
   if (doRender) render();
 }
 
@@ -248,7 +272,7 @@ function render() {
   els.tabs.querySelectorAll("button").forEach((b) => { const on = b.dataset.t === S.tab; b.classList.toggle("is-on", on); b.setAttribute("aria-selected", String(on)); });
   els.sale.hidden = S.tab !== "vender"; els.caja.hidden = S.tab !== "caja"; els.hist.hidden = S.tab !== "historial"; els.equipo.hidden = S.tab !== "equipo";
   document.querySelector(".board").hidden = S.tab !== "vender";
-  renderDays(); renderList();
+  renderDays(); renderFilters(); renderList();
   if (S.tab === "vender") renderSale();
 }
 
@@ -258,7 +282,32 @@ function renderDays() {
   els.day.replaceChildren(...opts.map((d) => h("button", { type: "button", class: d === S.date ? "is-on" : "", "aria-pressed": String(d === S.date), onclick: () => { S.date = d; S.sel = null; draft = null; loadDeps(); } }, dayLabel(d))), input);
 }
 
-const freeCount = (dep) => { const info = S.info.get(dep.key); return info ? freeInMap(info.map, info.taken, dep.idx, dep.stops.length - 1).length : null; };
+const visibleDeps=()=>filterDepartures(S.deps,S.info,S.filters,notForSaleNow);
+const freeCount=dep=>departureFree(dep,S.info.get(dep.key),S.filters);
+function selectFirstVisible(){
+ const deps=visibleDeps(),first=deps.find(d=>!notForSaleNow(d))||deps[0];
+ if(first)selectDep(first.key,false);else{S.sel=null;draft=null;}
+}
+async function applyFilter(key,value){
+ const next={...S.filters,[key]:value};
+ const oldDep=S.deps.find(d=>d.key===S.sel),visible=filterDepartures(S.deps,S.info,next,notForSaleNow);
+ const chosen=oldDep&&destinationFor(oldDep,next);
+ const reset=!!oldDep&&(!visible.some(d=>d.key===oldDep.key)||(key==="destination"&&value&&chosen?.idx!==draft?.to));
+ if(reset&&draft&&(draft.seats.length||draft.blockSel.length||draft.releaseSel.length)){
+   if(!(await confirmBox("Cambiar este filtro descartará los asientos seleccionados. No cambia tu caja.","Cambiar filtro","Volver",{focusCancel:true}))){renderFilters();return;}
+ }
+ S.filters=next;
+ if(reset||!S.sel){S.sel=null;draft=null;selectFirstVisible();}
+ render();
+}
+function renderFilters(){
+ if(!els.filters)return;const f=S.filters||defaultDepartureFilters();
+ const dests=[...new Set(S.deps.flatMap(d=>d.dests.map(x=>x.name)))].sort((a,b)=>a.localeCompare(b,"es"));
+ const times=[...new Set(S.deps.map(boardTime))].sort();
+ const select=(key,label,options)=>h("label",{},h("span",{},label),h("select",{"aria-label":label,onchange:e=>applyFilter(key,e.target.value)},...options.map(([v,l])=>h("option",{value:v,selected:f[key]===v},l))));
+ const withSaved=(values,current)=>current&&!values.includes(current)?[current,...values]:values;
+ els.filters.replaceChildren(select("destination","Destino",[["","Todos los destinos"],...withSaved(dests,f.destination).map(d=>[d,d])]),select("time","Hora",[["","Todas"],...withSaved(times,f.time).map(t=>[t,t])]),select("status","Estado",[["all","Todas"],["future","Próximas"],["available","Con lugares"],["past","Ya salieron"],["unavailable","Sin lugares / cerradas"]]),h("small",{class:"hint"},visibleDeps().length+" de "+S.deps.length+" salidas"));
+}
 
 function renderList() {
   if (S.loading && !S.deps.length) { els.list.replaceChildren(h("p", { class: "hint" }, "Cargando salidas…")); return; }
@@ -267,14 +316,16 @@ function renderList() {
         : (S.date === todayJ() ? "No hay salidas programadas hoy desde esta boletería." : "No hay salidas ese día desde esta boletería.")),
       h("p", { class: "hint" }, S.cfg.directOnly ? "Por ahora solo se venden servicios directos, de terminal a terminal." : "Elegí otro día arriba."))); return;
   }
-  els.list.replaceChildren(...S.deps.map((d) => {
+  const deps=visibleDeps();
+  if(!deps.length){els.list.replaceChildren(h("div",{class:"empty"},h("strong",{},"No hay salidas con estos filtros."),h("p",{class:"hint"},"Cambiá el destino, la hora o el estado.")));return;}
+  els.list.replaceChildren(...deps.map((d) => {
     const passed = notForSaleNow(d);
     const info = S.info.get(d.key), free = passed ? null : freeCount(d), closed = passed || info?.closed, pend = info?.map?.status === "pendiente";
     const total = mapSeats(info?.map).length || 1;
     const pct = free == null ? 0 : Math.round(((total - free) / total) * 100);
     return h("button", { type: "button", role: "listitem", class: "dep" + (S.sel === d.key ? " is-sel" : "") + (closed || pend ? " is-closed" : "") + (free === 0 ? " is-full" : ""), onclick: () => selectDep(d.key) },
       h("span", { class: "dep__t" }, d.board ? d.board.time : d.time),
-      h("span", { class: "dep__r" }, h("strong", {}, `Hacia ${short(d.route.to)}`), h("small", {}, depLine(d))),
+      h("span", { class: "dep__r" }, h("strong", {}, `Hacia ${short(S.filters?.destination||d.route.to)}`), h("small", {}, (S.filters?.destination&&!samePlace(S.filters.destination,d.route.to)?`Sigue a ${short(d.route.to)} · `:"")+depLine(d))),
       h("span", { class: "dep__f" }, passed ? h("b", {}, "Ya salió") : closed ? h("b", {}, "Cerrada") : pend ? h("b", {}, "Sin coche") : free == null ? "…" : h("span", {}, h("b", {}, String(free)), free === 1 ? " libre" : " libres"),
         h("i", { class: "dep__bar", "aria-hidden": "true" }, h("i", { style: `width:${pct}%` }))));
   }));
@@ -298,6 +349,8 @@ const MAX_SIN_AUT = 20;
 const perPax = (d) => (d.kind === "precio" ? Number(d.value) : (Number(d.original_total) - Number(d.discount_amount)) / d.pax);
 
 const STATE_LABEL = { libre: "libre", vendido: "vendido", reservado: "reservado", bloqueado: "bloqueado", contingencia: "apartado para venta sin internet" };
+const paymentKey=(d,total)=>JSON.stringify([d.method,d.ref,d.to,[...d.seats].sort(),Math.round(total*100)]);
+const paymentConfirmed=(d,total)=>d.payConfirmedFor===paymentKey(d,total);
 const sameSeats = (a, b) => [...a].sort().join(",") === [...b].sort().join(",");
 // la solicitud de descuento de esta venta en preparación (misma salida, tramo y asientos)
 const draftDiscount = (dep) => S.discounts.find((x) => x.caja===S.caja?.id && x.route === dep.routeId && String(x.date).slice(0, 10) === dep.date && x.time === dep.time
@@ -416,15 +469,19 @@ function renderSale() {
           h("input", { inputmode: "numeric", placeholder: "$", value: draft.price, "aria-label": "Precio por asiento", oninput: (e) => { draft.price = e.target.value.replace(/[^\d.,]/g, ""); e.target.value = draft.price; updTotal(); } })),
         h("small", {}, "Queda registrado como precio escrito a mano, con tu nombre y la hora."));
 
-  const methods = [["efectivo", "Efectivo"], ["mp_qr", "QR Mercado Pago"], ["mp_local", "Mercado Pago del local"]];
+  const methods = S.counterPayments ? [["efectivo", "Efectivo"], ["pos", "POS · débito/crédito/QR"], ["transferencia", "Transferencia"]] : [["efectivo", "Efectivo"], ["mp_qr", "QR Mercado Pago"], ["mp_local", "Mercado Pago del local"]];
   const pay = h("div", { class: "pay", role: "radiogroup", "aria-label": "Cómo paga" }, ...methods.map(([k, l]) =>
     h("button", { type: "button", role: "radio", "aria-checked": String(draft.method === k), class: draft.method === k ? "is-on" : "", disabled: (k === "mp_qr" && (!S.mp || !!disc)),
       title: k === "mp_qr" && !S.mp ? "Mercado Pago todavía no está activado" : k === "mp_qr" && disc ? "Con descuento autorizado se cobra en efectivo o con el Mercado Pago del local" : "",
-      onclick: () => { draft.method = k; renderSale(); } }, l)));
+      onclick: () => { if(draft.method!==k){draft.ref="";draft.payConfirmedFor=null;}draft.method = k; renderSale(); } }, l)));
   const change = h("b", { class: "change" });
+  const confirmedBox=h("input",{type:"checkbox",checked:paymentConfirmed(draft,total),"aria-label":"El pago ya fue confirmado",onchange:e=>{draft.payConfirmedFor=e.target.checked?paymentKey(draft,(fare??num(draft.price))*draft.seats.length-discAmt):null;updTotal();}});
+  const confirmedLabel=h("label",{class:"check"},confirmedBox,"El pago ya se confirmó "+(draft.method==="pos"?"en el POS":"en el banco")+".");
   const extra = draft.method === "efectivo"
     ? h("label", { class: "recv" }, h("span", {}, "Recibe"), h("input", { inputmode: "numeric", placeholder: "$", value: draft.received, oninput: (e) => { draft.received = e.target.value.replace(/[^\d]/g, ""); e.target.value = draft.received; updTotal(); } }), h("span", {}, "Vuelto"), change)
-    : draft.method === "mp_local"
+    : ["pos","transferencia"].includes(draft.method)
+      ? h("div",{class:"vstack"},h("label",{class:"recv"},h("span",{},"Referencia / comprobante"),h("input",{value:draft.ref,placeholder:draft.method==="pos"?"N° de operación de la terminal":"Referencia bancaria",maxlength:60,"aria-label":"Referencia del pago",oninput:e=>{draft.ref=e.target.value.trim();draft.payConfirmedFor=null;confirmedBox.checked=false;updTotal();}})),confirmedLabel)
+      : draft.method === "mp_local"
       ? h("label", { class: "recv" }, h("span", {}, "N° de operación"), h("input", { value: draft.ref, inputmode: "numeric", placeholder: "Lo ves en el comprobante de Mercado Pago", oninput: (e) => { draft.ref = e.target.value.trim(); } }))
       : h("p", { class: "hint" }, "Se muestra un QR en pantalla: el pasajero paga con su celular y el boleto se emite cuando el pago entra.");
   const go = h("button", { type: "submit", class: "btn btn--primary go" });
@@ -436,7 +493,8 @@ function renderSale() {
     const r = Number(draft.received) || 0;
     setText(change, r ? (r >= tot ? money(r - tot) : "falta " + money(tot - r)) : "—");
     change.classList.toggle("is-bad", r > 0 && r < tot);
-    go.disabled = !draft.seats.length || !(tot > 0) || big || waiting;
+    go.disabled = !draft.seats.length || !(tot > 0) || big || waiting || (["pos","transferencia"].includes(draft.method)&&(!draft.ref||!paymentConfirmed(draft,tot)));
+    if(!paymentConfirmed(draft,tot)){confirmedBox.checked=false;draft.payConfirmedFor=null;}
   }
   updTotal();
 
@@ -449,9 +507,9 @@ function renderSale() {
 }
 
 function discountBox(dep, fare) {
-  const n = draft.seats.length;
+  const n = draft.seats.length, direct=!!(S.me?.admin&&S.directDiscount);
   if (fare == null) return h("p", { class: "hint" }, "Sin tarifa publicada no se pide descuento.");
-  if (!n) return h("div",{class:"disc"},h("strong",{},"Solicitar descuento"),h("small",{},"Elegí uno o más asientos para pedir autorización."));
+  if (!n) return h("div",{class:"disc"},h("strong",{},direct?"Descuento directo de Administración":"Solicitar descuento"),h("small",{},direct?"Elegí los asientos para aplicar un descuento.":"Elegí uno o más asientos para pedir autorización."));
   if (draft.discount) return h("div", { class: "disc disc--ok" }, h("strong", {}, `Descuento autorizado ${draft.discount.ref}: ${moneyExact(perPax(draft.discount))} por pasaje (−${moneyExact(draft.discount.discount_amount)})`),
     h("small", {}, `Aprobado por ${draft.discount.decided_by}. Vence ${hm(draft.discount.expires_at)}. Se aplica al cobrar esta venta.`),
     h("button", { type: "button", class: "link", onclick: () => { draft.skipDisc = draft.discount.id; draft.discount = null; renderSale(); } }, "Vender sin el descuento"));
@@ -467,18 +525,26 @@ function discountBox(dep, fare) {
     const send=h("button",{type:"button",class:"btn btn--primary",onclick:async()=>{
       const p=getPrice(),before=draft,sessionId=S.caja?.id;if(state.sending||!sessionId||!(p>0&&p<fare)||state.reason.trim().length<3)return;
       state.sending=true;send.disabled=true;
-      try{const r=await rpc("bol_discount_request",{p_route:dep.routeId,p_date:dep.date,p_time:dep.time,p_from:dep.idx,p_to:before.to,p_seats:[...before.seats],p_reason:state.reason,p_price:p});if(S.caja?.id!==sessionId)return;if(!r?.id||r.caja!==sessionId)throw Error("Solicitud sin confirmación de esta caja.");S.discounts=[r,...S.discounts.filter(d=>d.id!==r.id)];toast("Solicitud enviada. Esperando autorización de Administración.","ok");await loadDiscounts();}
+      try{const r=await rpc(direct?"bol_discount_direct":"bol_discount_request",{p_route:dep.routeId,p_date:dep.date,p_time:dep.time,p_from:dep.idx,p_to:before.to,p_seats:[...before.seats],p_reason:state.reason,p_price:p});if(S.caja?.id!==sessionId)return;if(!r?.id||r.caja!==sessionId||(direct&&r.status!=="aprobada"))throw Error("Descuento sin confirmación de esta caja.");S.discounts=[r,...S.discounts.filter(d=>d.id!==r.id)];toast(direct?"Descuento aplicado por Administración. Ya podés cobrar.":"Solicitud enviada. Esperando autorización de Administración.","ok");await loadDiscounts();}
       catch(e){toast(why(e),"err",6000);}
       finally{state.sending=false;refresh();if(draft===before&&S.caja?.id===sessionId)renderSale();}
-    }},"Solicitar descuento a Administración");
+    }},direct?"Aplicar descuento directamente":"Solicitar descuento a Administración");
     kind.addEventListener("change",()=>{state.kind=kind.value;state.value="";val.value="";refresh();});
     val.addEventListener("input",()=>{state.value=val.value.replace(/[^\d.,]/g,"");val.value=state.value;refresh();});
     reason.addEventListener("input",()=>{state.reason=reason.value;refresh();});refresh();
-    const box=h("details",{class:"disc",open:state.open||n>MAX_SIN_AUT||undefined,ontoggle:e=>{state.open=e.currentTarget.open;}},h("summary",{},`Solicitar descuento · ${n} pasaje(s)`),h("p",{class:"hint"},"Elegí porcentaje o precio final. Administración debe autorizar antes de cobrar con descuento."),kind,val,tot,reason,send);
+    const box=h("details",{class:"disc",open:state.open||n>MAX_SIN_AUT||undefined,ontoggle:e=>{state.open=e.currentTarget.open;}},h("summary",{},`${direct?"Descuento directo":"Solicitar descuento"} · ${n} pasaje(s)`),h("p",{class:"hint"},direct?"Elegí porcentaje o precio final y motivo. Se registra en tu caja con tu usuario de administrador.":"Elegí porcentaje o precio final. Administración debe autorizar antes de cobrar con descuento."),kind,val,tot,reason,send);
     return box;
   }
   if (req.status === "pendiente") return h("div", { class: "disc" }, h("strong", {}, `Descuento ${req.ref}: esperando autorización`),
-    h("small", {}, `${req.requested_price != null ? `Pediste ${money(req.requested_price)} por pasaje. ` : ""}Cuando lo aprueben te llega el aviso acá. Los asientos tienen que ser estos mismos.`),
+    h("small", {}, `${req.requested_price != null ? `Pediste ${money(req.requested_price)} por pasaje. ` : ""}${direct?"Podés aplicarlo ahora en tu propia caja.":"Cuando lo aprueben te llega el aviso acá."} Los asientos tienen que ser estos mismos.`),
+    direct&&req.requested_price!=null?h("button",{type:"button",class:"btn btn--primary",disabled:draft.discInput.sending,onclick:async(e)=>{
+      const before=draft,sessionId=S.caja?.id;if(before.discInput.sending||!sessionId)return;
+      before.discInput.sending=true;e.target.disabled=true;
+      try{const r=await rpc("bol_discount_direct",{p_route:dep.routeId,p_date:dep.date,p_time:dep.time,p_from:dep.idx,p_to:before.to,p_seats:[...before.seats],p_reason:req.reason,p_price:Number(req.requested_price)});
+      if(S.caja?.id!==sessionId)return;if(!r?.id||r.caja!==sessionId||r.status!=="aprobada")throw Error("Descuento sin confirmación de esta caja.");
+      S.discounts=[r,...S.discounts.filter(d=>d.id!==r.id)];toast("Descuento aplicado por Administración. Ya podés cobrar.","ok");await loadDiscounts();}
+      catch(e){toast(why(e),"err",6000);}finally{before.discInput.sending=false;if(draft===before&&S.caja?.id===sessionId)renderSale();}
+    }},"Aplicar descuento directamente"):null,
     h("button", { type: "button", class: "link", onclick: async () => { try { await rpc("bol_discount_cancel", { p_id: req.id }); await loadDiscounts(); } catch (x) { toast(why(x), "err"); } } }, "Cancelar el pedido"));
   // aprobado y el vendedor eligió vender sin el descuento: puede volver a aplicarlo
   return h("div", { class: "disc" }, h("strong", {}, `Descuento ${req.ref} aprobado: ${moneyExact(perPax(req))} por pasaje (−${moneyExact(req.discount_amount)})`),
@@ -506,6 +572,7 @@ async function sell(dep) {
   if(draft.discInput?.sending || draftDiscount(dep)?.status==="pendiente"){toast("Esperá la autorización o cancelá la solicitud antes de cobrar.","err");return;}
   if (notForSaleNow(dep)) { renderSale(); return; }
   const fare = fareOf(dep.route, dep.idx, draft.to);
+  if (["pos","transferencia"].includes(draft.method)&&(!draft.ref||!paymentConfirmed(draft,(fare??num(draft.price))*draft.seats.length-Number(draft.discount?.discount_amount||0)))){toast("Confirmá el pago en el POS o banco e ingresá su referencia antes de emitir.","err");return;}
   if (draft.method === "mp_local" && !draft.ref) { toast("Escribí el número de operación de Mercado Pago.", "err"); return; }
   const typed = num(draft.price);
   if (fare == null && !(typed > 0)) { toast("Escribí el precio del pasaje.", "err"); return; }
@@ -561,7 +628,7 @@ async function receipt(dep, tickets, { total, discount, expectedSeats } = {}) {
   let resolve; const p = new Promise((r) => { resolve = r; });
   const ov = h("div", { class: "modal" }, h("div", { class: "modal__box sold", role: "dialog", "aria-modal": "true", "aria-label": "Venta realizada" },
     h("h3", {}, "Venta realizada"),
-    h("p", { class: "sold__t" }, money(total ?? tickets.reduce((a, t) => a + (Number(t.price) || 0), 0)), h("small", {}, ` · ${tickets[0].method === "efectivo" ? "Efectivo" : "Mercado Pago"}${Number(discount) > 0 ? ` · con descuento de ${money(discount)}` : ""}`)),
+    h("p", { class: "sold__t" }, money(total ?? tickets.reduce((a, t) => a + (Number(t.price) || 0), 0)), h("small", {}, ` · ${METHOD[tickets[0].method] || tickets[0].method}${Number(discount) > 0 ? ` · con descuento de ${money(discount)}` : ""}`)),
     h("ul", {}, ...tickets.map((t) => h("li", {}, h("b", {}, `Asiento ${t.seat}`), h("span", {}, `${short(t.from)} → ${short(t.to)}`, h("small", {}, ` · ${t.name && t.name !== "Pasajero" ? t.name : "Nombre no registrado"}`)), h("code", {}, t.code)))),
     tickets.some((t) => t.manual) ? h("p", { class: "hint" }, "Precio escrito a mano: queda marcado así en la caja y en el registro de ventas.") : null,
     st, ask, h("div", { class: "modal__act" }, close, pr)));
@@ -627,7 +694,7 @@ async function chooseWindow() {
   pendingWindow = target; S.tab = "caja"; render(); await loadCaja();
 }
 const kpi = (l, v, s) => h("div", { class: "kpi" }, h("span", { class: "kpi__l" }, l), h("strong", { class: "kpi__v" }, v), s ? h("span", { class: "kpi__s" }, s) : null);
-const METHOD = { efectivo: "Efectivo", mercadopago: "Mercado Pago", transferencia: "Transferencia", tarjeta: "Tarjeta", otro: "Otro" };
+const METHOD = { efectivo: "Efectivo", pos: "POS", mercadopago: "Mercado Pago", transferencia: "Transferencia", tarjeta: "Tarjeta", otro: "Otro" };
 function cajaKpis(c) {
   const t = c.totals || {};
   return h("div", { class: "kpis" },

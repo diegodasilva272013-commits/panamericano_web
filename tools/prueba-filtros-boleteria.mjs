@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';import {defaultDepartureFilters,filterDepartures,departureFree,destinationFor} from '../src/boleteria/departure-filter.js';
+const dest=(name,idx)=>({name,idx}),dep=(key,time,dests)=>({key,time,idx:0,dests,route:{to:dests.at(-1).name}});
+const deps=[dep('a','09:30',[dest('Tilcara',1),dest('La Quiaca',2)]),dep('b','15:00',[dest('Tilcara',1),dest('La Quiaca',2)]),dep('c','17:00',[dest('Humahuaca',1)]),dep('d','20:10',[dest('La Quiaca',1)])];
+const map={status:'asignado',seats:['1','2']};
+const info=new Map([['a',{map,taken:[]}],['b',{map,taken:[{seat:'1',from:1,to:2}]}],['c',{map,taken:[],closed:true}],['d',{map,taken:[{seat:'1',from:0,to:1},{seat:'2',from:0,to:1}]}]]);
+const passed=d=>d.key==='a',f=defaultDepartureFilters(),keys=x=>x.map(d=>d.key);
+assert.deepEqual(keys(filterDepartures(deps,info,f,passed)),['a','b','c','d']);
+assert.deepEqual(keys(filterDepartures(deps,info,{...f,destination:'Tilcara'},passed)),['a','b']);
+assert.deepEqual(keys(filterDepartures(deps,info,{...f,destination:'La Quiaca',time:'15:00'},passed)),['b']);
+assert.equal(departureFree(deps[1],info.get('b'),{...f,destination:'Tilcara'}),2);
+assert.equal(departureFree(deps[1],info.get('b'),{...f,destination:'La Quiaca'}),1);
+assert.deepEqual(keys(filterDepartures(deps,info,{...f,status:'available'},passed)),['b']);
+assert.deepEqual(keys(filterDepartures(deps,info,{...f,status:'past'},passed)),['a']);
+assert.deepEqual(keys(filterDepartures(deps,info,{...f,status:'unavailable'},passed)),['c','d']);
+assert.equal(destinationFor(deps[1],{...f,destination:'Tilcara'}).idx,1);
+console.log('PASS: todos por defecto incluyendo pasados, destino intermedio, hora, estado, disponibilidad por tramo.');

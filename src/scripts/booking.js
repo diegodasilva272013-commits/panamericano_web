@@ -262,6 +262,23 @@ export function prefill({ origin, dest, time, date }) {
   renderTimes(); B.step = 1; showStep();
 }
 
+// Solo se invalida una selección si la administración cambió SU servicio.
+ // Una reserva o pago ya iniciado no se toca; el servidor verifica la nueva versión.
+export function refreshBookingSchedule(changedRoutes){
+ if(B.busy||B.step===4)return;
+ const selectedRoute=B.key.split("|")[0], affected=selectedRoute&&changedRoutes.has(selectedRoute);
+ if(B.step>=2&&!affected)return;
+ const origins=bookOrigins(),o=$("#b-origin"),d=$("#b-dest");
+ if(!o||!d)return;
+ fillSelect(o,origins,B.origin);B.origin=o.value;
+ fillSelect(d,destinationsFor(B.origin),B.dest);B.dest=d.value;
+ if(affected||!current()){
+   B.key="";B.seats=[];B.seatState="idle";
+   if(B.step>=2){B.step=1;renderTimes();showStep();setErr("La empresa actualizó este servicio. Elegí el horario y los asientos nuevamente.");return;}
+ }
+ if(B.step===1)renderTimes();showStep();
+}
+
 export function initBooking() {
   const o = $("#b-origin"), d = $("#b-dest"), dt = $("#b-date"), pax = $("#b-pax");
   const maxSeats = Math.max(1, Math.min(BOOKING.maxSeats || 6, 10));
@@ -307,3 +324,4 @@ export function initBooking() {
   };
   showStep();
 }
+

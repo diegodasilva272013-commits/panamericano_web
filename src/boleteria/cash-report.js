@@ -4,7 +4,7 @@ import { short } from "./model.js";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const cash = n => n == null ? "—" : esc("$ "+Number(n).toLocaleString("es-AR",{maximumFractionDigits:2,minimumFractionDigits:Number(n)%1?2:0}));
 const fmt = ts => ts ? esc(new Intl.DateTimeFormat("es-AR",{timeZone:"America/Argentina/Jujuy",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(new Date(ts))) : "—";
-const METHOD = {efectivo:"Efectivo",mercadopago:"Mercado Pago",transferencia:"Transferencia",tarjeta:"Tarjeta",otro:"Otro"};
+const METHOD = {efectivo:"Efectivo",pos:"POS (débito/crédito/QR)",mercadopago:"Mercado Pago",transferencia:"Transferencia",tarjeta:"Tarjeta",otro:"Otro"};
 const PRINT = {sin_pedido:"Sin imprimir",pedido:"Impresión sin confirmar",salio:"Impreso",no_salio:"No salió"};
 const reportRow = (title, body) => `<div class="cash-print__row"><b>${title}</b><div>${body}</div></div>`;
 const empty = '<p>Sin registros.</p>';

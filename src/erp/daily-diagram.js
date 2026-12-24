@@ -3,8 +3,9 @@ import { toast, confirmBox } from "../admin/ui.js";
 import { diagramRows, diagramService, diagramKey, importDiagram, parseDelimited, templateDiagram, diagramOverlap } from "./diagram-model.js";
 export function dailyDiagram({routes,day,coaches,current,rpc,can,why,onSaved,directOnly}) {
  const rows=diagramRows(routes,day,current),draft=new Map(),result=new Map();
- let showAll=!directOnly,working=false,issues=[];
- const actual=()=>rows.filter(x=>showAll||x.direct||draft.has(x.key));
+ let showAll=!directOnly,working=false,issues=[],serviceFilter="",originFilter="",destFilter="",query="",pendingOnly=false;
+ const norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const actual=()=>rows.filter(x=>(showAll||x.direct||draft.has(x.key))&&(!serviceFilter||x.r.id===serviceFilter)&&(!originFilter||x.r.from===originFilter)&&(!destFilter||x.r.to===destFilter)&&(!pendingOnly||!x.existing?.coach_ok||draft.has(x.key))&&norm(diagramService(x.r)+" "+x.t+" "+(draft.get(x.key)?.coach||x.existing?.coach||"")).includes(norm(query)));
  const coachOf=n=>coaches.find(c=>String(c.number)===String(n)&&c.validated&&c.active!==false);
  const state=x=>draft.get(x.key)||{key:x.key,coach:x.existing?.coach||"",driver:x.existing?.driver||"",guard:x.existing?.guard||"",message:x.existing?.message||""};
  const edit=(x,k,v)=>{if(working)return;const a={...state(x),[k]:v};draft.set(x.key,a);result.delete(x.key);summary();};
@@ -16,6 +17,13 @@ export function dailyDiagram({routes,day,coaches,current,rpc,can,why,onSaved,dir
  const paste=h("textarea",{rows:3,placeholder:"Pegá las columnas de la plantilla desde Excel (fecha, servicio, hora, interno, chofer, guarda, observación).","aria-label":"Pegar planilla diaria"});
  const preview=h("button",{class:"btn btn--ghost",type:"button",disabled:!can,onclick:()=>{try{applyImport(parseDelimited(paste.value));}catch(e){toast(e.message,"err",8000);}}},"Revisar datos pegados");
  const all=h("input",{type:"checkbox",checked:showAll,onchange:e=>{showAll=e.target.checked;draw();}});
+ const routeOptions=[...new Map(rows.map(x=>[x.r.id,diagramService(x.r)])).entries()];
+ const localities=(key)=>[...new Set(rows.map(x=>x.r[key]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"es"));
+ const placeSelect=(key,label,change)=>h("select",{"aria-label":label,onchange:e=>{change(e.target.value);draw();}},h("option",{value:""},"Todas"),...localities(key).map(x=>h("option",{value:x},x)));
+ const orig=placeSelect("from","Localidad de salida",v=>originFilter=v),dest=placeSelect("to","Destino",v=>destFilter=v);
+ const services=h("select",{"aria-label":"Filtrar recorrido",onchange:e=>{serviceFilter=e.target.value;draw();}},h("option",{value:""},"Todos los recorridos"),...routeOptions.map(([id,name])=>h("option",{value:id},name)));
+ const search=h("input",{type:"search",placeholder:"Buscar horario, localidad o interno","aria-label":"Buscar salida",oninput:e=>{query=e.target.value;draw();}});
+ const pending=h("input",{type:"checkbox",onchange:e=>{pendingOnly=e.target.checked;draw();}});
  const publish=h("button",{class:"btn btn--primary",type:"button",onclick:save,disabled:true},"Confirmar y publicar asignaciones");
  const selected=()=>[...draft.values()].filter(x=>x.coach);
  function summary(){
@@ -75,5 +83,5 @@ export function dailyDiagram({routes,day,coaches,current,rpc,can,why,onSaved,dir
   finally{working=false;draw();onSaved?.(ok===batch.length&&draft.size===0);}
  }
  draw();
- return {el:h("section",{class:"diagram-daily vstack"},title,h("p",{},"Elegí el interno para cada salida. La capacidad sale del catálogo, no de un número fijo. Los horarios de paso se comparten desde el servicio de origen."),h("div",{class:"diagram-toolbar"},h("button",{class:"btn btn--ghost",type:"button",onclick:()=>download("diagrama-"+day+".csv",templateDiagram(day,rows))},"Descargar plantilla"),can?h("label",{class:"diagram-file"},"Importar CSV / Excel",upload):null,h("label",{class:"check"},all,"Mostrar también servicios no directos")),can?h("details",{},h("summary",{},"Pegar planilla desde Excel"),paste,preview):null,status,errors,grid,can?publish:null),hasDraft:()=>draft.size>0||working,isWorking:()=>working};
+ return {el:h("section",{class:"diagram-daily vstack"},title,h("p",{},"Elegí el interno para cada salida. La capacidad sale del catálogo, no de un número fijo. Los horarios de paso se comparten desde el servicio de origen."),h("div",{class:"diagram-toolbar"},h("button",{class:"btn btn--ghost",type:"button",onclick:()=>download("diagrama-"+day+".csv",templateDiagram(day,rows))},"Descargar plantilla"),can?h("label",{class:"diagram-file"},"Importar CSV / Excel",upload):null,h("label",{class:"check"},all,"Mostrar también servicios no directos")),h("div",{class:"diagram-filter"},h("label",{},h("span",{},"Sale desde"),orig),h("label",{},h("span",{},"Hacia"),dest),h("label",{},h("span",{},"Recorrido exacto"),services),h("label",{},h("span",{},"Buscar"),search),h("label",{class:"check"},pending,"Solo sin asignar")),can?h("details",{},h("summary",{},"Pegar planilla desde Excel"),paste,preview):null,status,errors,grid,can?publish:null),hasDraft:()=>draft.size>0||working,isWorking:()=>working};
 }

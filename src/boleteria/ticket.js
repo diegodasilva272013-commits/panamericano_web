@@ -26,7 +26,7 @@ export function ticketHtml(t, { routeName = "", seller = "", reprint = false, ti
     <div class="tk__seat"><span>Asiento</span><b>${esc(t.seat)}</b></div>
     ${batchCount > 1 ? `<p class="tk__batch">Venta de ${batchCount} asientos · boleto ${batchIndex} de ${batchCount}</p>` : ""}
     <p class="tk__pax"><small>Pasajero</small><br>${who}${t.doc ? "<br>DNI " + esc(docPretty(t.doc)) : ""}</p>
-    <p class="tk__price">${t.price != null ? money(t.price) : ""} · ${t.method === "efectivo" ? "Efectivo" : "Mercado Pago"}${Number(t.discount) > 0 ? `<br><small>Tarifa ${money(t.original)} · descuento autorizado ${esc(t.discount_ref || "")} −${money(t.discount)}</small>` : ""}</p>
+    <p class="tk__price">${t.price != null ? money(t.price) : ""} · ${esc(({efectivo:"Efectivo",pos:"POS",transferencia:"Transferencia",mercadopago:"Mercado Pago",tarjeta:"Tarjeta",otro:"Otro"})[t.method]||t.method)}${Number(t.discount) > 0 ? `<br><small>Tarifa ${money(t.original)} · descuento autorizado ${esc(t.discount_ref || "")} −${money(t.discount)}</small>` : ""}</p>
     ${t.offline
       ? `<div class="tk__code tk__code--off"><div><span>Boleto emitido sin conexión</span><b>${esc(t.local_ref)}</b><small>Se registra y se valida cuando vuelve internet.</small></div></div>`
       : `<div class="tk__code"><div class="tk__qr">${qrSvg(verifyUrl(t.code))}</div><div><span>Código</span><b>${esc(t.code)}</b><small>Verificalo escaneando el QR${t.local_ref ? " · emitido sin conexión como " + esc(t.local_ref) : ""}</small></div></div>`}

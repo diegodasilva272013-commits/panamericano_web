@@ -1,10 +1,11 @@
+import { SUPABASE } from "./config.js";
 import Lenis from "lenis";
 import { cityCopy } from "./place-label.js";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { ORIGINS, destinationsFor, short, DESTINATIONS, BOLETERIAS, FAQ, SERVICES, GALLERY, BOARD_IMAGE, esc } from "./data.js";
-import { initSchedule, setRoute, fillSelect } from "./schedule.js";
-import { initBooking, prefill } from "./booking.js";
+import { CONTENT, setContent, ORIGINS, destinationsFor, short, DESTINATIONS, BOLETERIAS, FAQ, SERVICES, GALLERY, BOARD_IMAGE, esc } from "./data.js";
+import { initSchedule, setRoute, fillSelect, refreshScheduleView } from "./schedule.js";
+import { initBooking, prefill, refreshBookingSchedule } from "./booking.js";
 import { initVoice } from "./voice.js";
 import { initWhatsapp } from "./whatsapp.js";
 import { initJourney } from "./journey.js";
@@ -108,10 +109,7 @@ const goTo = (sel) => lenis ? lenis.scrollTo(sel, { offset: -($("#nav").offsetHe
 
 /* ---------- Contenido dinámico ---------- */
 
-function renderStatic() {
-  $("#gallery").innerHTML = GALLERY.map((g) =>
-    `<li class="gallery__item"><img class="gallery__image" fetchpriority="low" decoding="async" data-src="${esc(g.src)}" alt="${esc(short(g.caption))}" style="${g.zoom ? "object-position:100% 50%;transform:scale(1.5)" : ""}" /><span class="gallery__cap">${esc(short(g.caption))}</span></li>`).join("");
-
+function renderDestinationRail(){
   $("#rail").innerHTML = DESTINATIONS.map((d) => `
     <article class="card">
       <img src="${esc(d.image || `/img/${d.img}.avif`)}" alt="${esc(short(d.name))}" draggable="false" loading="lazy" decoding="async" />
@@ -122,6 +120,13 @@ function renderStatic() {
         <button type="button" data-goto="${esc(d.name)}">Ver horarios</button>
       </div>
     </article>`).join("");
+}
+
+function renderStatic() {
+  $("#gallery").innerHTML = GALLERY.map((g) =>
+    `<li class="gallery__item"><img class="gallery__image" fetchpriority="low" decoding="async" data-src="${esc(g.src)}" alt="${esc(short(g.caption))}" style="${g.zoom ? "object-position:100% 50%;transform:scale(1.5)" : ""}" /><span class="gallery__cap">${esc(short(g.caption))}</span></li>`).join("");
+
+  renderDestinationRail();
 
   const board = document.querySelector(".board__media img");
   if (board && BOARD_IMAGE?.src) { if (board.getAttribute("src") !== BOARD_IMAGE.src) board.src = BOARD_IMAGE.src; board.alt = BOARD_IMAGE.alt || ""; }
@@ -188,6 +193,29 @@ function initRail() {
   });
 }
 
+// La edición en ERP y /admin publica en el mismo documento. Actualizar solo
+// recorridos y destinos con la página abierta, sin tocar el hero ni un pago.
+function watchPublishedSchedule(){
+ if(!SUPABASE.url||!SUPABASE.anonKey)return;
+ let prev=structuredClone({routes:CONTENT.routes,destinations:CONTENT.destinations}),pending=false,stamp=null;
+ async function refresh(){
+  if(document.hidden||pending)return;pending=true;
+  try{
+   const resp=await fetch(`${SUPABASE.url}/rest/v1/site_content?id=eq.main&select=data,updated_at`,{headers:{apikey:SUPABASE.anonKey,Authorization:`Bearer ${SUPABASE.anonKey}`},cache:"no-store"});
+   if(!resp.ok)return;const row=(await resp.json())?.[0];if(!row?.data||row.updated_at===stamp)return;
+   const next=structuredClone({routes:row.data.routes||[],destinations:row.data.destinations||[]});
+   if(!next.routes.length||!Array.isArray(next.destinations))return;
+   if(JSON.stringify(next)===JSON.stringify(prev)){stamp=row.updated_at;return;}
+   const old=new Map(prev.routes.map(r=>[r.id,JSON.stringify(r)])),changed=new Set(next.routes.filter(r=>old.get(r.id)!==JSON.stringify(r)).map(r=>r.id));
+   for(const r of prev.routes)if(!next.routes.some(x=>x.id===r.id))changed.add(r.id);
+   setContent({...CONTENT,...next});prev=next;stamp=row.updated_at;
+   const o=$("#f-origin"),d=$("#f-dest");if(o&&d){const ov=o.value,dv=d.value;fillSelect(o,ORIGINS,ov);fillSelect(d,destinationsFor(o.value),dv);}
+   refreshScheduleView();refreshBookingSchedule(changed);renderDestinationRail();
+  }catch{/* El servidor sigue siendo la autoridad para reservar. */}finally{pending=false;}
+ }
+ refresh();setInterval(refresh,30000);document.addEventListener("visibilitychange",refresh);
+}
+
 /* ---------- Arranque del resto de la pagina (se descarga despues de mostrar la portada) ---------- */
 const later = (fn) => requestAnimationFrame(() => setTimeout(fn, 0));
 
@@ -202,6 +230,7 @@ export function startApp() {
     initVoice();
     initWhatsapp();
     initRail();
+    watchPublishedSchedule();
 
     // tanda 2: scroll suave, efectos y animaciones
     later(() => {
@@ -223,3 +252,4 @@ export function startApp() {
     });
   });
 }
+

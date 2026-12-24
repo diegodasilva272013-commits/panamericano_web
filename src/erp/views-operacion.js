@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const { data, error } = await sb.rpc(fn, arg
 const loading = (out) => put(out, h("p", { class: "hint" }, "Cargando…"));
 const failed = (out, e) => put(out, h("div", { class: "empty" }, h("strong", {}, why(e))));
 const num = (v) => Number(String(v ?? "").replace(/\./g, "").replace(",", ".")) || 0;
-const METHOD = { efectivo: "Efectivo", mercadopago: "Mercado Pago", transferencia: "Transferencia", tarjeta: "Tarjeta", otro: "Otro" };
+const METHOD = { efectivo: "Efectivo", pos: "POS (débito/crédito/QR)", mercadopago: "Mercado Pago", transferencia: "Transferencia", tarjeta: "Tarjeta", otro: "Otro" };
 
 const central = name => String(name||"").trim().toLowerCase()==="san salvador de jujuy";
 /* =========================================================== VENTANILLAS */
@@ -196,30 +196,39 @@ export function coches(ctx) {
   const fill = () => put(out, table({ label: "Coches", empty: "Todavía no hay coches cargados. Cargalos con la planilla de coches de la empresa.", rows: list, onRow: canC ? (c) => form(c) : null, cols: [
     { h: "Coche", c: (c) => h("strong", {}, c.number) }, { h: "Pisos", num: true, c: (c) => String(c.floors) }, { h: "Asientos", num: true, c: (c) => String(c.capacity) },
     { h: "Mapa", c: (c) => (c.validated ? chip(c.validated_by ? `Validado por ${c.validated_by}` : "Validado con la planilla", "ok") : chip("Sin validar: no se vende con este coche", "warn")) },
-    { h: "Fuente", c: (c) => c.source }, { h: "Salidas próximas", num: true, c: (c) => String(c.future) }] }));
+    { h: "Estado", c: (c) => chip(c.active?"En servicio":"Fuera de servicio",c.active?"ok":"bad") }, { h: "Fuente", c: (c) => c.source }, { h: "Salidas próximas", num: true, c: (c) => String(c.future) }] }));
   function form(c) {
     const grids = c ? layoutToGrid(c.layout) : [{ name: "", text: "" }];
+    const initialGrid=JSON.stringify(grids);
     const f = { number: input({ label: "Número de coche", value: c?.number || "", max: 20 }), floors: input({ label: "Pisos", options: [["1", "Un piso"], ["2", "Dos pisos"]], value: String(c?.floors || 1) }),
-      source: input({ label: "De dónde sale el mapa", value: c?.source || "", placeholder: "Planilla de coches de la empresa, fecha", max: 200 }), note: input({ label: "Nota", value: c?.note || "", max: 300 }) };
+      active: input({label:"Estado operativo",options:[["1","En servicio"],["0","Fuera de servicio"]],value:c&&!c.active?"0":"1"}),
+      source: input({ label: "De dónde sale el mapa", value: c?.source || "", placeholder: "Planilla de coches de la empresa, fecha", max: 200 }), note: input({ label: "Nota o motivo del estado", value: c?.note || "", max: 300 }) };
+    if(c)f.number.input.disabled=true;
+    const preview=h("div",{class:"coach-preview"});
+    function drawPreview(){const layout=gridToLayout(grids),seats=layout.floors.flatMap(f=>f.rows.flat().filter(Boolean));const dup=seats.length-new Set(seats.map(x=>x.s)).size;put(preview,h("h3",{},"Vista previa del plano · "+seats.length+" plazas"),dup?h("p",{class:"warn"},"Hay "+dup+" números de asiento repetidos. Corregilos antes de validar."):null,...layout.floors.map((fl,i)=>h("div",{class:"coach-floor"},h("strong",{},fl.name||"Piso "+(i+1)),...fl.rows.map(row=>h("div",{class:"coach-preview-row"},...row.map(x=>x?h("span",{class:"coach-preview-seat",title:x.pos},x.s,h("small",{},x.pos==="ventanilla"?"V":"P")):h("span",{class:"coach-preview-gap"})))))));}
     const floorEls = h("div", { class: "vstack" });
     const fillFloors = () => {
       const n = +f.floors.get(); while (grids.length < n) grids.push({ name: "", text: "" }); grids.length = n;
       floorEls.replaceChildren(...grids.map((g, i) => {
         const nm = input({ label: n > 1 ? `Nombre del piso ${i + 1}` : "Nombre del piso (opcional)", value: g.name, placeholder: n > 1 ? (i ? "Planta alta" : "Planta baja") : "" });
         const tx = h("textarea", { rows: 8, class: "mono", placeholder: "1 2 _ 3 4\n5 6 _ 7 8", spellcheck: "false" }, g.text);
-        nm.input.addEventListener("input", () => { g.name = nm.get(); }); tx.addEventListener("input", () => { g.text = tx.value; });
+        nm.input.addEventListener("input", () => { g.name = nm.get();drawPreview(); }); tx.addEventListener("input", () => { g.text = tx.value;drawPreview(); });
         return h("div", {}, nm.el, h("label", { class: "field" }, h("span", {}, "Filas (de adelante hacia atrás). «_» = pasillo. V o P pegada corrige la posición."), tx));
-      }));
+      }));drawPreview();
     };
     f.floors.input.addEventListener("change", fillFloors); fillFloors();
-    const save = h("button", { type: "submit", class: "btn btn--primary" }, "Guardar (queda sin validar)");
+    const save = h("button", { type: "submit", class: "btn btn--primary" }, "Guardar coche");
     const fm = h("form", { class: "payform payform--flat", onsubmit: async (e) => {
-      e.preventDefault(); save.disabled = true;
-      try { await rpc("coach_save", { p_number: f.number.get(), p_floors: +f.floors.get(), p_layout: gridToLayout(grids), p_source: f.source.get(), p_note: f.note.get(), p_active: true }); dr.close(); toast("Coche guardado. Validalo contra la planilla para usarlo.", "ok", 6000); load(); }
+      e.preventDefault(); if(save.disabled)return;
+      const active=f.active.get()==="1";
+      if(!active&&f.note.get().trim().length<3){f.note.error("Indicá el motivo de baja o mantenimiento.");return;}
+      if(c?.active&&!active&&Number(c.future)>0&&!(await confirmBox(`El coche ${c.number} tiene ${c.future} salidas próximas. Quedará fuera de servicio y deben reasignarse; no se borrarán las ventas ni se liberarán asientos.`,"Marcar fuera de servicio","Volver",{focusCancel:true})))return;
+      save.disabled = true;
+      try { await rpc("coach_save", { p_number: f.number.get(), p_floors: +f.floors.get(), p_layout: c&&JSON.stringify(grids)===initialGrid?c.layout:gridToLayout(grids), p_source: f.source.get(), p_note: f.note.get(), p_active: active }); dr.close(); toast(active?"Coche guardado. Si cambió el plano, validalo antes de usarlo.":"Coche marcado fuera de servicio. Revisá las próximas asignaciones.", "ok", 6000); load(); }
       catch (x) { toast(why(x), "err", 8000); save.disabled = false; }
-    } }, h("div", { class: "grid2" }, f.number.el, f.floors.el), floorEls, f.source.el, f.note.el, h("div", { class: "payform__act" }, save));
+    } }, h("div", { class: "grid2" }, f.number.el, f.floors.el), f.active.el, floorEls, preview, f.source.el, f.note.el, h("div", { class: "payform__act" }, save));
     const foot = c ? [h("button", { type: "button", class: "btn btn--ghost", onclick: async () => {
-      try { await rpc("coach_validate", { p_number: c.number, p_on: !c.validated }); dr.close(); toast(c.validated ? "Se quitó la validación." : "Mapa validado: ya se vende con este coche.", "ok"); load(); } catch (x) { toast(why(x), "err", 8000); }
+      try { await rpc("coach_validate", { p_number: c.number, p_on: !c.validated }); dr.close(); toast(c.validated ? "Se quitó la validación." : "Mapa validado. Puede asignarse cuando esté en servicio.", "ok"); load(); } catch (x) { toast(why(x), "err", 8000); }
     } }, c.validated ? "Quitar validación" : "Validar el mapa (lo revisé contra la planilla)")] : null;
     const dr = drawer({ title: c ? `Coche ${c.number}` : "Cargar un coche", sub: "Mapa real de asientos", body: fm, foot });
   }

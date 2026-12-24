@@ -69,6 +69,7 @@ export function usuarios(ctx, pre = {}) {
     put(tabsEl, tabs.map(([id, t]) => h("button", { type: "button", role: "tab", "aria-selected": String(S.tab === id), class: "tab" + (S.tab === id ? " is-sel" : ""), onclick: () => { S.tab = id; draw(); } }, t)));
     put(acts,
       can() && S.tab === "personas" && h("button", { type: "button", class: "btn btn--primary", onclick: () => createUser() }, icon("plus", 18), "Crear un usuario"),
+      can() && ctx.can("servicios.diagrama") && S.tab === "personas" && h("button", { type:"button", class:"btn btn--ghost", onclick:()=>createUser(true) }, icon("plus",18), "Crear usuario Diagramador"),
       can() && S.tab === "perfiles" && h("button", { type: "button", class: "btn btn--primary", onclick: () => editRole(null) }, icon("plus", 18), "Crear un perfil"),
       S.tab === "matriz" && h("button", { type: "button", class: "btn btn--ghost", onclick: exportCsv }, icon("descargar", 18), "Descargar quién puede qué (CSV)"));
     put(body, S.tab === "personas" ? people() : S.tab === "perfiles" ? roles() : S.tab === "matriz" ? matrix() : registry());
@@ -105,11 +106,11 @@ export function usuarios(ctx, pre = {}) {
 
   /* ---------- editor de una persona ---------- */
   // Arma los controles de perfiles + permisos uno por uno + venta, y devuelve sus valores. Se usa al crear y al editar.
-  function accessEditor(u) {
+  function accessEditor(u, preset = []) {
     const self = u && u.user_id === O.me.user_id;
     const locked = !can() || (u && (!u.manageable || self));
     const sel = new Set(u?.roles || []);
-    const ov = new Map([...(u?.allow || []).map((k) => [k, "dar"]), ...(u?.deny || []).map((k) => [k, "quitar"])]);
+    const ov = new Map([...(u?.allow || preset).map((k) => [k, "dar"]), ...(u?.deny || []).map((k) => [k, "quitar"])]);
     const resEl = h("div", { class: "vstack" });
     const roleBox = h("div", { class: "perm-roles" }, O.roles.map((r) => {
       const cb = h("input", { type: "checkbox", checked: sel.has(r.id), disabled: locked || !roleOk(r) });
@@ -231,8 +232,8 @@ export function usuarios(ctx, pre = {}) {
     return rows.length ? h("section", { class: "dsec" }, h("h3", {}, "Últimos cambios"), h("div", { class: "lines" }, rows.map((l) => h("div", { class: "line" }, h("span", { class: "sub" }, when(l.at)), h("span", {}, ACTIONS[l.action] || l.action), h("small", { class: "sub" }, l.actor))))) : null;
   }
 
-  function createUser() {
-    const A = accessEditor(null);
+  function createUser(diagram = false) {
+    const A = accessEditor(null,diagram?["servicios.diagrama"]:[]);
     const f = {
       login: input({ label: "Usuario para entrar", placeholder: "por ejemplo: marta.caja o marta@empresa.com", required: true, hint: "Sin @: un usuario (minúsculas, números, punto o guion). Con @: su email. Para vender hace falta usuario sin @." }),
       name: input({ label: "Nombre y apellido", required: true, max: 80 }),
@@ -257,15 +258,15 @@ export function usuarios(ctx, pre = {}) {
         dr.close(); await load();
         const apps = APPS.filter(([k]) => appsOf(v.e.all, v.mode === "ninguna" ? null : { active: true, role: v.mode }, false)[k]);
         await confirmBox(h("div", {}, h("h3", {}, "Usuario creado"), h("p", {}, "Pasale estos datos para entrar:"),
-          h("p", { class: "mono" }, `Dirección: ${location.host}/entrar`), h("p", { class: "mono" }, `Usuario: ${login}`), h("p", { class: "mono" }, `Contraseña: ${pass}`),
+          h("p", { class: "mono" }, `Dirección: ${location.origin}${diagram?"/erp#/diagrama":"/entrar"}`), h("p", { class: "mono" }, `Usuario: ${login}`), h("p", { class: "mono" }, `Contraseña: ${pass}`),
           h("p", {}, apps.length ? "Va a poder entrar a: " + apps.map(([, t]) => t).join(", ") + "." : "Todavía no tiene ningún permiso: dale un perfil para que pueda entrar.")), "Listo", false);
       } catch (e) {
         if (made) { dr.close(); await load(); toast(`El usuario se creó, pero no se pudieron guardar sus permisos: ${why(e)} Abrilo en la lista y probá de nuevo.`, "err", 12000); }
         else { toast(why(e), "err", 9000); busy = false; save.disabled = false; }
       }
     } }, "Crear el usuario");
-    const dr = drawer({ title: "Crear un usuario", sub: "Un solo usuario para todas las aplicaciones: entra por /entrar y ve lo que le permitas.",
-      body: h("div", { class: "vstack perm-drawer" }, h("section", { class: "dsec" }, h("h3", {}, "Datos"), f.login.el, f.name.el, f.pass.el, f.note.el), ...A.sections), foot: save });
+    const dr = drawer({ title: diagram?"Crear usuario Diagramador":"Crear un usuario", sub: diagram?"Acceso propio desde el celular. No se asigna venta ni caja.":"Un solo usuario para todas las aplicaciones: entra por /entrar y ve lo que le permitas.",
+      body: h("div", { class: "vstack perm-drawer" }, h("section", { class: "dsec" }, h("h3", {}, "Datos"), f.login.el, f.name.el, f.pass.el, f.note.el), ...(diagram?[h("p",{class:"hint"},"Se concede Cargar diagramación y sus permisos necesarios. No se asigna venta ni caja.")]:A.sections)), foot: save });
     f.login.input.focus();
   }
 
@@ -376,3 +377,4 @@ export function usuarios(ctx, pre = {}) {
   load();
   return h("div", { class: "page" }, pageHead("Usuarios y permisos", "Quién entra a cada aplicación y qué puede ver o hacer en cada sección. Los cambios valen al instante.", acts), out);
 }
+

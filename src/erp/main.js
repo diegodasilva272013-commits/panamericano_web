@@ -1,3 +1,5 @@
+import { schedules } from "./views-schedules.js";
+import { diagramador } from "./views-diagramador.js";
 import { createDiscountInbox } from "../shared/discount-inbox.js";
 import { configured, getSession, signIn, signOut, accessMe, loadAll, sb } from "./api.js";
 import { h, icon, toast, confirmBox, plainErr } from "../admin/ui.js";
@@ -37,6 +39,8 @@ const VIEWS = [
   { id: "cajas", label: "Cajas", icon: "coin", group: "Boletería", render: cajas, perm: ["boleteria.ventas"] },
   { id: "descuentos", label: "Descuentos", icon: "receipt", group: "Boletería", render: descuentos, badge: "descuentos", perm: ["boleteria.descuentos", "boleteria.ventas"] },
   { id: "contingencia", label: "Venta sin internet", icon: "alert", group: "Boletería", render: contingencia, perm: ["boleteria.contingencia"] },
+  { id: "diagrama", label: "Diagramador", icon: "horarios", group: "Operación", render: diagramador, perm: ["servicios.diagrama"] },
+  { id: "horarios", label: "Horarios y destinos", icon: "horarios", group: "Operación", render: schedules, perm: ["web.editar"] },
   { id: "coches", label: "Coches y diagramación", icon: "bus", group: "Operación", render: coches, perm: ["servicios.coches", "servicios.diagrama"] },
   { id: "mapa", label: "Mapa en vivo", icon: "mapa", group: "Flota", render: mapa, perm: ["flota.ver"] },
   { id: "viajes", label: "Viajes", icon: "ruta", group: "Flota", render: viajes, perm: ["flota.ver"] },
@@ -50,7 +54,8 @@ const VIEWS = [
 ];
 // cada pantalla se ve con cualquiera de sus permisos; la base filtra además los datos y rechaza lo que no corresponde
 const allowed = (v) => !!me && (me.superadmin || v.perm.some((p) => me.can(p)));
-const views = () => VIEWS.filter(allowed);
+const diagramOnly=()=>!!me&&!me.superadmin&&me.can("servicios.diagrama")&&(me.perms||[]).every(p=>["servicios.diagrama","reservas.ver"].includes(p));
+const views = () => VIEWS.filter(v=>allowed(v)&&(!diagramOnly()||v.id==="diagrama"));
 const mark = '<img src="/img/logo-panamericano-vector.svg" width="360" height="252" alt="Panamericano de Jujuy S.A." decoding="async">';
 const brand = () => h("div", { class: "brand", html: mark });
 

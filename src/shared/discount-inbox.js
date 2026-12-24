@@ -37,7 +37,7 @@ export function createDiscountInbox({rpc, errorText, openDetails, onDecision, on
   const button=h("button",{type:"button",class:"disc-inbox-button",onclick:()=>open()},"Descuentos");
   const notices=h("button",{type:"button",class:"btn btn--ghost btn--sm",onclick:enableDiscountNotices},"Activar avisos del dispositivo");
   const body=h("div",{class:"disc-inbox-list"});
-  const dialog=h("dialog",{class:"disc-inbox", "aria-label":"Solicitudes de descuentos"},h("header",{},h("h2",{},"Solicitudes de descuentos"),h("button",{type:"button",class:"btn btn--ghost btn--sm",onclick:()=>dialog.close()},"Cerrar")),h("p",{},"Solo Administración autoriza. No se puede aprobar una solicitud propia."),notices,body);
+  const dialog=h("dialog",{class:"disc-inbox", "aria-label":"Solicitudes de descuentos"},h("header",{},h("h2",{},"Solicitudes de descuentos"),h("button",{type:"button",class:"btn btn--ghost btn--sm",onclick:()=>dialog.close()},"Cerrar")),h("p",{},"Solo Administración autoriza solicitudes de otras ventanillas. El descuento directo del administrador se hace desde su propia caja."),notices,body);
   const showError=()=>{button.textContent=failed?"Descuentos · sin conexión":`Descuentos${list.length?" ("+list.length+")":""}`;button.classList.toggle("has-pending",list.length>0);};
   function draw(){
     showError();if(!dialog.open)return;

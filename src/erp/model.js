@@ -1,7 +1,7 @@
 // Cálculos del ERP, sin pantalla: reservas agrupadas, saldos, cobros y finanzas.
 // Una "reserva" es el conjunto de asientos con el mismo código; la base guarda una fila por asiento.
 
-export const METHODS = { efectivo: "Efectivo", transferencia: "Transferencia", mercadopago: "Mercado Pago", tarjeta: "Tarjeta", otro: "Otro" };
+export const METHODS = { efectivo: "Efectivo", transferencia: "Transferencia", mercadopago: "Mercado Pago", pos: "POS (débito/crédito/QR)", tarjeta: "Tarjeta", otro: "Otro" };
 export const CATEGORIES = { combustible: "Combustible", peajes: "Peajes", sueldos: "Sueldos", mantenimiento: "Mantenimiento", seguros: "Seguros", impuestos: "Impuestos y tasas", comisiones: "Comisiones", otros: "Otros" };
 export const STATUS = { pendiente: "Por confirmar", confirmada: "Confirmada", cancelada: "Cancelada" };
 export const PAY = { sin_cobrar: "Sin cobrar", parcial: "Cobro parcial", pagada: "Pagada", de_mas: "Cobrado de más", a_devolver: "A devolver", sin_tarifa: "Sin tarifa", sin_movimiento: "Sin cobros", cupo: "Apartado (no se cobra)" };
@@ -181,3 +181,4 @@ export function sellPlaces(data) {
   [...(data?.wins?.values?.() || [])].forEach((w) => add(w.boleteria));
   return out;
 }
+

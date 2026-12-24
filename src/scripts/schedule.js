@@ -104,6 +104,12 @@ export function setRoute(origin, dest) {
   render(true);
 }
 
+// Releer los filtros tras una publicación de horarios, sin reinstalar eventos.
+export function refreshScheduleView(){
+ const origins=scheduleOrigins();
+ setRoute(origins.includes(state.origin)?state.origin:origins[0],state.dest);
+}
+
 /* ---------- Tablero de salidas ---------- */
 let prevTimes = [];
 function renderBoard(animate) {
@@ -205,3 +211,4 @@ export function initSchedule({ onBook }) {
   let minute = "";
   setInterval(() => { const { date, min } = parts(); const key = date + ":" + min; if (key !== minute) { minute = key; renderPicker(); } renderBoard(false); }, 15000);
 }
+
