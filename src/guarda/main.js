@@ -15,6 +15,7 @@ import { DEFAULT_CONTENT } from "../content/defaults.js";
 import { h, icon, toast, confirmBox } from "../admin/ui.js";
 import { busFor, freeIn, fareOf, ticketTimes, money, short, docPretty, stopsOf } from "../boleteria/model.js";
 import { printTickets, qrSvg, verifyUrl } from "../boleteria/ticket.js";
+import { createQrCamera } from "./qr-camera.js";
 import { activeTrips, currentStop, servedStops, destsFrom, passTime, byStop, sourceLabel } from "./model.js";
 
 const STAFF_DOMAIN = "boleteria.panamericano.app";
@@ -52,6 +53,7 @@ const newDraft = () => ({ to: null, seats: [], people: [], price: "", method: "e
 
 // ---------------------------------------------------------------- entrar
 function loginScreen(msg = "") {
+  stopScan();
   const user = h("input", { id: "u", autocomplete: "username", required: true, autocapitalize: "none", spellcheck: "false" });
   const pass = h("input", { id: "p", type: "password", autocomplete: "current-password", required: true });
   const err = h("p", { class: "login__err", role: "alert" }, msg);
@@ -99,6 +101,7 @@ async function boot() {
 
 // ---------------------------------------------------------------- elegir el viaje
 function pickTrip() {
+  stopScan();
   S.trip = null;
   const trips = activeTrips(S.content.routes, Date.now());
   const item = (t) => h("button", { type: "button", class: "gd-trip", onclick: () => openTrip(t) },
@@ -116,6 +119,7 @@ function pickTrip() {
 const todayIso = () => new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(new Date());
 
 function openTrip(t) {
+  stopScan();
   S.trip = t; lastCheck = null; store.set(TRIP_KEY, t.key);
   S.from = currentStop(t, Date.now());
   const c = jget(CKEY(t.key), null);
@@ -130,7 +134,7 @@ function topBar() {
   return h("header", { class: "gd-top" },
     h("img", { src: "/img/logo-panamericano-vector.svg", alt: "Panamericano", class: "gd-top__logo" }),
     h("span", { class: "gd-top__who" }, h("small", {}, "A bordo"), h("b", {}, S.me?.name || "")),
-    h("button", { type: "button", class: "gd-top__out", onclick: async () => { await sb.auth.signOut(); store.set(TRIP_KEY, ""); location.reload(); } }, icon("logout", 18), h("span", { class: "sr" }, "Salir")));
+    h("button", { type: "button", class: "gd-top__out", onclick: async () => { stopScan(); await sb.auth.signOut(); store.set(TRIP_KEY, ""); location.reload(); } }, icon("logout", 18), h("span", { class: "sr" }, "Salir")));
 }
 
 const TABS = [["vender", "Vender", "reservas"], ["pasajeros", "Pasajeros", "users"], ["controlar", "Controlar", "check"], ["avisos", "Avisos", "alert"], ["caja", "Caja", "coin"]];
@@ -178,6 +182,7 @@ async function refresh(quiet = false) {
 
 // ---------------------------------------------------------------- pintar
 function render() {
+  stopScan();
   if (!S.trip || !els.body) return;
   paintNet();
   const served = servedStops(S.trip).filter((s) => s.idx < stopsOf(S.trip.route).length - 1);
@@ -426,6 +431,9 @@ async function board(p, on) {
 
 // ---------------------------------------------------------------- controlar boleto
 let lastCheck = null, scanStop = null;
+function stopScan() { scanStop?.(); }
+addEventListener("pagehide", stopScan);
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopScan(); });
 function renderCheck() {
   const code = h("input", { id: "code", placeholder: "QR, código del boleto o de la venta", autocapitalize: "characters", autocomplete: "off", spellcheck: "false", "aria-label": "Código" });
   const out = h("div", { class: "gd-check__out", "aria-live": "polite" });
@@ -437,30 +445,32 @@ function renderCheck() {
     try { const result = await rpc("guard_check", { p_code: v, p_route: trip.routeId, p_date: trip.date, p_time: trip.time }); if (current !== request || S.trip !== trip || !out.isConnected) return; lastCheck = result; paintCheck(out); }
     catch (e) { if (current === request && S.trip === trip && out.isConnected) out.replaceChildren(h("p", { class: "gd-bad" }, why(e))); }
   };
-  const canScan = "BarcodeDetector" in window && navigator.mediaDevices?.getUserMedia;
   const video = h("video", { class: "gd-cam", playsinline: true, muted: true, hidden: true });
-  const scanBtn = h("button", { type: "button", class: "btn btn--primary gd-scan", disabled: !canScan, onclick: () => (scanStop ? stopScan() : startScan()) }, icon("search", 20), canScan ? "Escanear el QR" : "Este celular no escanea: escribí el código");
-  async function startScan() {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-      video.srcObject = stream; video.hidden = false; await video.play(); setText(scanBtn, "Cerrar cámara");
-      const det = new window.BarcodeDetector({ formats: ["qr_code"] });
-      let alive = true;
-      scanStop = () => { alive = false; stream.getTracks().forEach((x) => x.stop()); video.hidden = true; scanStop = null; setText(scanBtn, "Escanear el QR"); };
-      const loop = async () => {
-        if (!alive) return;
-        try { const r = await det.detect(video); if (r[0]?.rawValue) { const v = r[0].rawValue; stopScan(); navigator.vibrate?.(80); code.value = v.replace(/^.*[?&]c=/i, ""); go(v); return; } } catch { /* sigue */ }
-        requestAnimationFrame(loop);
-      };
-      loop();
-    } catch { toast("No se pudo abrir la cámara. Escribí el código.", "err"); }
+  video.muted = true; video.playsInline = true;
+  const canvas = document.createElement("canvas");
+  const trip = S.trip;
+  const active = () => video.isConnected && S.tab === "controlar" && S.trip === trip && !document.hidden;
+  const scanBtn = h("button", { type: "button", class: "btn btn--primary gd-scan", onclick: () => {
+    if (scanner.running) scanner.stop(); else void scanner.start();
+  } }, icon("search", 20), "Escanear el QR");
+  const scanner = createQrCamera({
+    video, canvas, active,
+    onState: (state) => {
+      scanStop = state === "idle" ? null : scanner.stop;
+      setText(scanBtn, state === "opening" ? "Cancelar cámara" : state === "scanning" ? "Cerrar cámara" : "Escanear el QR");
+    },
+    onError: () => toast("No se pudo abrir la cámara. Revisá los permisos o escribí el código.", "err"),
+    onValue: (v) => { if (!active()) return; try { navigator.vibrate?.(80); } catch { /* opcional */ } code.value = v; go(v); },
+  });
+  if (!scanner.available) {
+    scanBtn.disabled = true;
+    setText(scanBtn, "Cámara no disponible: escribí el código");
   }
-  function stopScan() { scanStop?.(); }
   els.body.replaceChildren(h("div", { class: "gd-check" },
     h("h1", { class: "gd-h1" }, "Controlar un boleto"),
     h("p", { class: "gd-hint" }, "Escaneá el QR del boleto (impreso o en el celular del pasajero) o escribí el código. Para controlar todos los asientos de una venta, ingresá el código Venta (PB-…) impreso al pie de cada boleto."),
     scanBtn, video,
-    h("form", { class: "gd-check__f", onsubmit: (e) => { e.preventDefault(); go(code.value); } }, code, h("button", { type: "submit", class: "btn btn--ghost" }, "Controlar")),
+    h("form", { class: "gd-check__f", onsubmit: (e) => { e.preventDefault(); stopScan(); go(code.value); } }, code, h("button", { type: "submit", class: "btn btn--ghost" }, "Controlar")),
     out));
   if (lastCheck) paintCheck(out);
 }
