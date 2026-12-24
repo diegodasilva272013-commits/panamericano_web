@@ -34,18 +34,37 @@ const compactDiscounts = c => table(
   [17,20,11,11,11,30],
   c.discounts.map(d=>[`${esc(d.ref)}${sub(esc(d.status))}`,`${esc(d.sale||"—")}${sub("Asientos: "+esc((d.seats||[]).join(", ")))}`,cash(d.original_total),cash(d.discount_amount),cash(d.final_total),`${esc(d.decided_by||"—")}${sub(fmt(d.decided_at))}${sub(esc(d.reason||""))}${d.applied?.reverted_at?sub("Revertido: "+fmt(d.applied.reverted_at)+" · "+esc(d.applied.revert_reason||"")):""}`]));
 const a4 = kind => kind==="a4" || kind==="a4-horizontal";
+const metric=(label,value,extra="")=>`<div class="cash-print__metric"><span>${label}</span><b>${value}</b>${extra?`<small>${extra}</small>`:""}</div>`;
+const totalMethod=(t,k)=>t.by_method&&typeof t.by_method==="object"&&Object.values(t.by_method).every(v=>v[k]!=null&&Number.isFinite(Number(v[k])))?Object.values(t.by_method).reduce((n,v)=>n+Number(v[k]),0):null;
+function closingSummary(c,t,closed){
+ const issued=t.tickets!=null&&t.voided!=null?Number(t.tickets)+Number(t.voided):null;
+ return `<section class="cash-print__final" aria-label="Resumen final de recaudación">
+ <h2>RESUMEN FINAL ${closed?"DEL CIERRE":"DE CAJA ABIERTA"}</h2>
+ <div class="cash-print__metrics">
+ ${metric("Ventas realizadas",esc(t.sales??"—"))}
+ ${metric("Boletos emitidos",esc(issued??"—"),`${esc(t.tickets??"—")} vigentes · ${esc(t.voided??"—")} anulados`)}
+ ${metric("Descuentos registrados",cash(t.discounts?.amount),`${esc(t.discounts?.count??"—")} ventas con descuento`)}
+ ${metric("Importe boletos vigentes",cash(t.tickets_amount))}
+ ${metric("Total cobrado",cash(totalMethod(t,"cobros")))}
+ ${metric("Total devuelto",cash(totalMethod(t,"devoluciones")))}
+ ${metric("Recaudación neta (todos los medios)",cash(totalMethod(t,"neto")))}
+ ${metric("Fondo inicial",cash(c.opening_float))}
+ </div>
+ <div class="cash-print__methods"><b>Detalle por medio de pago</b>
+ ${Object.entries(t.by_method||{}).map(([m,v])=>`<p><b>${esc(METHOD[m]||m)}:</b> cobros ${cash(v.cobros)} · devoluciones ${cash(v.devoluciones)} · neto ${cash(v.neto)}</p>`).join("")||"<p>Sin movimientos por medio de pago.</p>"}
+ </div>
+ <div class="cash-print__cashhero"><div class="cash-print__hero-main"><span>EFECTIVO QUE DEBE HABER EN CAJA</span><strong>${cash(c.expected_cash??t.expected_cash)}</strong></div>${closed?`<div class="cash-print__metrics cash-print__counts">${metric("Efectivo contado",cash(c.counted_cash))}${metric("Diferencia",cash(c.difference),Number(c.difference)===0&&c.difference!=null?"Caja cuadrada":c.difference==null?"":Number(c.difference)<0?"Faltante":"Sobrante")}</div>`:""}</div>
+ ${c.close_note?`<p><b>Nota de cierre:</b> ${esc(c.close_note)}</p>`:""}
+ <p>${closed?"Totales guardados al cerrar el turno.":"Totales consultados de la caja abierta."} La recaudación neta incluye todos los medios; el efectivo esperado incluye el fondo y solo los movimientos de efectivo.</p>
+ </section>`;
+}
 export function cashReportHtml(c, kind="80") {
   const wide=a4(kind), row=(title,body)=>reportRow(title,wide ? body.replaceAll("<br>"," · ") : body);
   if (!c?.id || !c.totals || !Array.isArray(c.tickets) || !Array.isArray(c.payments) || !Array.isArray(c.discounts)) throw new Error("Falta el detalle de la caja. Volvé a consultar antes de imprimir.");
   const t=c.totals, closed=!c.open, name = r => r.name && r.name !== "Pasajero" ? esc(r.name) : "Nombre no registrado";
-  return `<article class="cash-print${wide?" cash-print--wide cash-print--table":""}">
+  return `<article class="cash-print${wide?" cash-print--wide cash-print--table":""}${kind==="a4-horizontal"?" cash-print--landscape":""}">
   <header><img src="/img/logo-panamericano-vector.svg" alt=""><div><h1>${closed?"Planilla de recaudación · Cierre de caja":"Planilla de recaudación · Caja abierta"}</h1><b>Panamericano de Jujuy S.A.</b></div></header>
   <p class="cash-print__meta">${esc(c.boleteria)} · ${esc(c.window)}${wide?" · ":"<br>"}Boletero: ${esc(c.user)}${wide?" · ":"<br>"}Caja: ${esc(c.id)}<br>Abrió: ${fmt(c.opened_at)}${closed?` · Cerró: ${fmt(c.closed_at)} · ${esc(c.closed_by)}`:""}${wide?" · ":"<br>"}Emitida: ${fmt(new Date())}</p>
-  <h2>Resumen ${closed?"guardado al cierre":"actual"}</h2>
-  ${row("Boletos y ventas",`Vigentes: ${esc(t.tickets ?? "—")} · anulados: ${esc(t.voided ?? "—")} · ventas: ${esc(t.sales ?? "—")}<br>Descuentos: ${cash(t.discounts?.amount)}`)}
-  ${Object.entries(t.by_method || {}).map(([m,v])=>row(esc(METHOD[m]||m),`Cobros: ${cash(v.cobros)} · devoluciones: ${cash(v.devoluciones)}<br>Neto: ${cash(v.neto)}`)).join("")||empty}
-  ${row("Efectivo",`Fondo: ${cash(c.opening_float)} · esperado: ${cash(c.expected_cash ?? t.expected_cash)}${closed?`<br>Contado: ${cash(c.counted_cash)} · diferencia: ${cash(c.difference)}`:""}`)}
-  ${c.close_note?row("Nota del cierre",esc(c.close_note)):""}
   <h2>Todos los boletos (${c.tickets.length})</h2>
   ${wide?compactTickets(c):c.tickets.map((r,i)=>row(`${i+1}. ${esc(r.code)} · asiento ${esc(r.seat)}`,`Venta: ${esc(r.sale)}<br>${fmt(r.issued_at)} · ${esc(r.seller||"") }<br>${esc(short(r.from))} → ${esc(short(r.to))} · ${esc(r.date)} ${esc(r.time)} h<br>Pasajero: ${name(r)}<br>${cash(r.price)} · ${esc(METHOD[r.method]||r.method)}${Number(r.discount)>0?` · descuento ${cash(r.discount)} (${esc(r.discount_ref||"")})`:""}${r.manual?" · precio manual":""}<br>${r.voided?`ANULADO · ${fmt(r.voided_at)} · ${esc(r.voided_by||"")} · ${esc(r.void_reason||"")}`:"Vigente"}<br>${esc(PRINT[r.print_state]||r.print_state||"Sin constancia")} · pedidos de impresión: ${esc(r.prints??"—")}${r.local_ref?` · offline: ${esc(r.local_ref)}`:""}`)).join("")||empty}
   ${wide?'<p>Devoluciones de esta caja: identificadas por boleto cuando consta el código. Todos los cobros y devoluciones figuran abajo.</p>':""}
@@ -54,6 +73,7 @@ export function cashReportHtml(c, kind="80") {
   <h2>Descuentos aplicados (${c.discounts.length})</h2>
   ${wide?compactDiscounts(c):c.discounts.map((d,i)=>row(`${i+1}. ${esc(d.ref)} · ${esc(d.status)}`,`Venta: ${esc(d.sale||"—")} · asientos: ${esc((d.seats||[]).join(", "))}<br>Original: ${cash(d.original_total)} · descuento: ${cash(d.discount_amount)} · final: ${cash(d.final_total)}<br>Autorizó: ${esc(d.decided_by||"—")} · ${fmt(d.decided_at)}${d.reason?`<br>${esc(d.reason)}`:""}${d.applied?.reverted_at?`<br>Revertido: ${fmt(d.applied.reverted_at)} · ${esc(d.applied.revert_reason||"")}`:""}`)).join("")||empty}
   <footer>Fin del informe · ${c.tickets.length} boletos · ${c.payments.length} movimientos · ${c.discounts.length} descuentos.${closed?" Los estados del detalle son los consultados al imprimir; los totales son los guardados al cierre.":""}</footer>
+  ${closingSummary(c,t,closed)}
   </article>`;
 }
 export async function printCashReport(c, kind="80") {

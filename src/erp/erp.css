@@ -344,3 +344,22 @@ b.neg{color:#b81812}
 .disc-inbox-card input{box-sizing:border-box;width:100%;min-height:36px;padding:6px;border:1px solid #aaa;background:white;border-radius:6px;color:#111}
 .disc-inbox-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.disc-inbox-actions button{flex:1;min-width:100px}.disc-inbox-list>.btn{margin:5px}
 @media(max-width:520px){.disc-inbox{padding:12px}.disc-inbox h2{font-size:18px}.disc-inbox-button{font-size:11px;white-space:normal}}
+
+/* Diagramación diaria: la grilla de trabajo sustituye la carga de un viaje por vez. */
+.diagram-daily{padding:14px;border:1px solid var(--line,#c3bba8);border-radius:10px;background:var(--panel,#fff);margin:10px 0}
+.diagram-daily>h2{margin:0;font-size:22px}
+.diagram-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.diagram-file{display:flex;flex-direction:column;gap:4px;max-width:100%;font-weight:700}
+.diagram-file input{max-width:100%;font-size:12px}
+.diagram-grid{display:grid;gap:6px}
+.diagram-row{display:grid;grid-template-columns:minmax(145px,1.25fr) minmax(140px,1fr) minmax(100px,1fr) minmax(100px,1fr) minmax(135px,1fr) minmax(90px,.7fr);gap:8px;align-items:center;padding:9px;border:1px solid var(--line,#ccc);border-radius:7px;background:var(--soft,#f8f5ec)}
+.diagram-trip,.diagram-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.diagram-trip strong{font-size:20px;line-height:1}
+.diagram-trip span{font-size:12px;font-weight:700;overflow-wrap:anywhere}
+.diagram-row small,.diagram-row-state{font-size:11px;overflow-wrap:anywhere}
+.diagram-field>span{font-size:11px;font-weight:700}
+.diagram-field input,.diagram-field select,.diagram-daily textarea{max-width:100%;width:100%;box-sizing:border-box;min-height:36px;border:1px solid #aaa;border-radius:6px;padding:5px;background:#fff;color:#222;font:inherit;font-size:12px}
+.diagram-daily textarea{margin:6px 0}
+.diagram-issues:empty{display:none}
+@media(max-width:1200px){.diagram-row{grid-template-columns:repeat(3,minmax(0,1fr))}.diagram-trip{grid-column:1/-1}}
+@media(max-width:570px){.diagram-daily{padding:10px}.diagram-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.diagram-trip{grid-column:1/-1}.diagram-field:last-of-type,.diagram-row-state{grid-column:1/-1}.diagram-toolbar{align-items:flex-start;flex-direction:column}}

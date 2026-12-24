@@ -1,0 +1,79 @@
+import { h, download, put } from "./kit.js";
+import { toast, confirmBox } from "../admin/ui.js";
+import { diagramRows, diagramService, diagramKey, importDiagram, parseDelimited, templateDiagram, diagramOverlap } from "./diagram-model.js";
+export function dailyDiagram({routes,day,coaches,current,rpc,can,why,onSaved,directOnly}) {
+ const rows=diagramRows(routes,day,current),draft=new Map(),result=new Map();
+ let showAll=!directOnly,working=false,issues=[];
+ const actual=()=>rows.filter(x=>showAll||x.direct||draft.has(x.key));
+ const coachOf=n=>coaches.find(c=>String(c.number)===String(n)&&c.validated&&c.active!==false);
+ const state=x=>draft.get(x.key)||{key:x.key,coach:x.existing?.coach||"",driver:x.existing?.driver||"",guard:x.existing?.guard||"",message:x.existing?.message||""};
+ const edit=(x,k,v)=>{if(working)return;const a={...state(x),[k]:v};draft.set(x.key,a);result.delete(x.key);summary();};
+ const title=h("h2",{},"Diagrama diario");
+ const status=h("p",{class:"hint",role:"status"});
+ const grid=h("div",{class:"diagram-grid"});
+ const errors=h("div",{class:"diagram-issues",role:"status"});
+ const upload=h("input",{type:"file",accept:".csv,.tsv,.xlsx,.xls","aria-label":"Cargar planilla diaria",disabled:!can});
+ const paste=h("textarea",{rows:3,placeholder:"Pegá las columnas de la plantilla desde Excel (fecha, servicio, hora, interno, chofer, guarda, observación).","aria-label":"Pegar planilla diaria"});
+ const preview=h("button",{class:"btn btn--ghost",type:"button",disabled:!can,onclick:()=>{try{applyImport(parseDelimited(paste.value));}catch(e){toast(e.message,"err",8000);}}},"Revisar datos pegados");
+ const all=h("input",{type:"checkbox",checked:showAll,onchange:e=>{showAll=e.target.checked;draw();}});
+ const publish=h("button",{class:"btn btn--primary",type:"button",onclick:save,disabled:true},"Confirmar y publicar asignaciones");
+ const selected=()=>[...draft.values()].filter(x=>x.coach);
+ function summary(){
+  const n=selected().length,valid=selected().filter(x=>coachOf(x.coach)).length;
+  status.textContent=`${rows.filter(x=>x.existing?.coach_ok).length} salidas asignadas · ${n} filas nuevas o modificadas para revisar.`;
+  publish.disabled=!can||working||n===0||valid!==n;
+  put(errors,...issues.map(t=>h("p",{class:"warn"},t)));
+ }
+ function draw(){
+  const items=actual().map(x=>{
+   const d=state(x),old=x.existing,valid=coachOf(d.coach);
+   const lab=`${diagramService(x.r)} · ${x.t}`;
+   const rowStatus=h("div",{class:"diagram-row-state"},result.get(x.key)|| (draft.has(x.key)?"Pendiente de publicar":old?.coach_ok?"Asignado":"Sin asignar"));
+   const mark=(key,v)=>{edit(x,key,v);rowStatus.textContent="Pendiente de publicar";};
+   const select=h("select",{"aria-label":"Interno "+lab,disabled:!can||working},h("option",{value:""},"Elegí interno"),...coaches.filter(c=>c.validated&&c.active!==false).map(c=>h("option",{value:c.number,selected:String(c.number)===d.coach},`${c.number} · ${c.capacity} plazas · ${c.floors} piso(s)`)));
+   if(d.coach&&!valid)select.append(h("option",{value:d.coach,selected:true,disabled:true},d.coach+" · sin mapa validado"));
+   const cap=h("small",{class:"hint"},valid?`${valid.capacity} plazas · ${valid.floors} piso(s)`:d.coach?"Sin mapa confirmado":"Sin coche asignado");
+   select.addEventListener("change",()=>{mark("coach",select.value);const c=coachOf(select.value);cap.textContent=c?`${c.capacity} plazas · ${c.floors} piso(s)`:"Sin coche asignado";});
+   const inp=(key,label,max)=>h("input",{value:d[key],maxlength:max,placeholder:label,"aria-label":label+" "+lab,disabled:!can||working,oninput:e=>mark(key,e.target.value)});
+   return h("article",{class:"diagram-row"},h("div",{class:"diagram-trip"},h("strong",{},x.t),h("span",{},diagramService(x.r)),h("small",{},x.direct?"Venta directa":"Servicio no directo"),old?.conflicts_open?h("small",{class:"warn"},"Conflicto pendiente"):null),h("label",{class:"diagram-field"},h("span",{},"Interno"),select,cap),h("label",{class:"diagram-field"},h("span",{},"Chofer"),inp("driver","Chofer",80)),h("label",{class:"diagram-field"},h("span",{},"Guarda"),inp("guard","Guarda",80)),h("label",{class:"diagram-field"},h("span",{},"Observación"),inp("message","Observación",2000)),rowStatus);
+  });
+  put(grid,...items);summary();
+ }
+ function applyImport(matrix){
+  const parsed=importDiagram(matrix,day,rows,coaches);issues=parsed.issues;
+  for(const x of parsed.found){draft.set(x.key,x);result.delete(x.key);}
+  draw();toast(`${parsed.found.length} filas preparadas para revisar. No se guardó nada todavía.`,"ok",6000);
+ }
+ upload.addEventListener("change",async()=>{
+  const file=upload.files?.[0];if(!file)return; if(file.size>5*1024*1024){toast("La planilla supera 5 MB.","err");upload.value="";return;}
+  try{let matrix;if(/\.xlsx?$/i.test(file.name)){const XLSX=await import("xlsx");const book=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:false});matrix=XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{header:1,raw:false,defval:""});}else matrix=parseDelimited(await file.text());applyImport(matrix);}catch(e){toast(e.message,"err",8000);}finally{upload.value="";}
+ });
+ const same=(a,d)=>a&&String(a.coach||"")===d.coach&&(a.driver||"")===d.driver&&(a.guard||"")===d.guard&&(a.message||"")===d.message;
+ async function save(){
+  if(working||!can)return;const batch=selected();if(!batch.length)return;
+  const effective=rows.map(x=>draft.get(x.key)||{key:x.key,coach:x.existing?.coach||""});
+  const conflicts=diagramOverlap(rows,day,effective).filter(pair=>batch.some(x=>pair.slice(0,2).includes(x.key)));
+  if(conflicts.length){issues=conflicts.map(([a,b,c])=>`Interno ${c}: horarios superpuestos ${a.replace("|"," · ")} y ${b.replace("|"," · ")}. Corregí antes de publicar.`);summary();return;}
+  const confirmed=await confirmBox(`Publicar ${batch.length} asignaciones del ${day} para todas las boleterías. No se cambiarán horarios, ventas ni asientos ocupados. Si el coche no admite un asiento vendido, esa fila se rechazará.`,"Publicar","Volver",{focusCancel:true});if(!confirmed)return;
+  working=true;draw();let ok=0;
+  try{
+   const live=await rpc("trip_assignments_list",{p_from:day,p_to:day,p_all:false});
+   if(!Array.isArray(live))throw Error("No se pudo verificar la diagramación actual.");
+   for(const d of batch){
+    const x=rows.find(r=>r.key===d.key),current=live.find(z=>z.route===x.r.id&&z.time===x.t)||null;
+    if(same(current,d)){result.set(d.key,"Ya publicado · sin duplicar");draft.delete(d.key);ok++;continue;}
+    if((current?.id||null)!==(x.existing?.id||null)){result.set(d.key,"Cambió en otra sesión · revisar");continue;}
+    if(current?.conflicts_open){result.set(d.key,"Conflicto abierto · resolver desde el detalle");continue;}
+    try{
+      const r=await rpc("trip_assign",{p_route:x.r.id,p_date:day,p_time:x.t,p_coach:d.coach,p_driver:d.driver,p_guard:d.guard,p_message:d.message,p_force:false});
+      if(!r?.assignment?.id||String(r.assignment.coach)!==d.coach||!r.assignment.coach_ok||r.assignment.conflicts_open){result.set(d.key,"Verificar asignación: respuesta incompleta");continue;}
+      x.existing=r.assignment;result.set(d.key,`Publicado · ${r.assignment.capacity||coachOf(d.coach).capacity} plazas`);draft.delete(d.key);ok++;
+    }catch(e){result.set(d.key,"No publicado: "+why(e));}
+   }
+   toast(`${ok}/${batch.length} filas confirmadas. ${batch.length-ok? "Revisá las restantes.":"Todas publicadas."}`,ok===batch.length?"ok":"err",8000);
+  }catch(e){toast(why(e),"err",8000);}
+  finally{working=false;draw();onSaved?.(ok===batch.length&&draft.size===0);}
+ }
+ draw();
+ return {el:h("section",{class:"diagram-daily vstack"},title,h("p",{},"Elegí el interno para cada salida. La capacidad sale del catálogo, no de un número fijo. Los horarios de paso se comparten desde el servicio de origen."),h("div",{class:"diagram-toolbar"},h("button",{class:"btn btn--ghost",type:"button",onclick:()=>download("diagrama-"+day+".csv",templateDiagram(day,rows))},"Descargar plantilla"),can?h("label",{class:"diagram-file"},"Importar CSV / Excel",upload):null,h("label",{class:"check"},all,"Mostrar también servicios no directos")),can?h("details",{},h("summary",{},"Pegar planilla desde Excel"),paste,preview):null,status,errors,grid,can?publish:null),hasDraft:()=>draft.size>0||working,isWorking:()=>working};
+}

@@ -1,3 +1,4 @@
+import { dailyDiagram } from "./daily-diagram.js";
 import { discountQuote } from "../shared/discount-inbox.js";
 // Gestión de la operación diaria de la boletería (actualizar-2026-12-14-boleteria-operacion.sql):
 // ventanillas, cajas por turno, descuentos con autorización, catálogo de coches y diagramación, y venta sin internet.
@@ -184,7 +185,9 @@ const layoutToGrid = (layout) => (layout?.floors || []).map((f) => ({ name: f.na
 export function coches(ctx) {
   const out = h("div", { class: "vstack" }), asg = h("div", { class: "vstack" });
   const canC = ctx.can("servicios.coches"), canD = ctx.can("servicios.diagrama");
-  let list = [], day = addDays(todayJ(), 1);
+  let list = [], day = addDays(todayJ(), 1), daily = null, loadSeq=0;
+  // No redibujar y perder lo que el diagramador está completando en la grilla.
+  ctx.viewUpdate=()=>{};
   async function load() {
     loading(out);
     try { list = await rpc("coach_list"); fill(); } catch (e) { failed(out, e); }
@@ -221,18 +224,26 @@ export function coches(ctx) {
     const dr = drawer({ title: c ? `Coche ${c.number}` : "Cargar un coche", sub: "Mapa real de asientos", body: fm, foot });
   }
   async function loadAsg() {
-    const d = ctx.data();
+    const request=++loadSeq, d = ctx.data(), targetDay=day;
     const dateIn = input({ label: "Fecha de las salidas", type: "date", value: day });
-    dateIn.input.addEventListener("change", () => { day = dateIn.get(); loadAsg(); });
-    put(asg, dateIn.el, h("p", { class: "hint" }, "Cargando…"));
+    const changeDay=async next=>{
+      if(daily?.isWorking()){dateIn.set(day);toast("Esperá que termine la publicación.","err");return;} if(!next){dateIn.set(day);return;}
+      if(daily?.hasDraft() && !(await confirmBox("Hay cambios del diagrama sin publicar. ¿Descartarlos y cambiar fecha?","Cambiar fecha","Volver",{focusCancel:true}))){dateIn.set(day);return;}
+      day=next;daily=null;loadAsg();
+    };
+    dateIn.input.addEventListener("change",()=>changeDay(dateIn.get()));
+    const dateControls=h("div",{class:"diagram-toolbar"},dateIn.el,h("button",{type:"button",class:"btn btn--ghost btn--sm",onclick:()=>changeDay(todayJ())},"Hoy"),h("button",{type:"button",class:"btn btn--ghost btn--sm",onclick:()=>changeDay(addDays(todayJ(),1))},"Mañana"));
+    put(asg, dateControls, h("p", { class: "hint" }, "Cargando…"));
     let cur = [];
-    try { cur = await rpc("trip_assignments_list", { p_from: day, p_to: day, p_all: false }); } catch (e) { put(asg, dateIn.el, h("p", { class: "hint" }, why(e))); return; }
+    try { cur = await rpc("trip_assignments_list", { p_from: targetDay, p_to: targetDay, p_all: false }); } catch (e) { if(request===loadSeq)put(asg, dateControls, h("p", { class: "hint" }, why(e))); return; }
+    if(request!==loadSeq||targetDay!==day)return;
+    daily=dailyDiagram({routes:d.content.routes||[],day:targetDay,coaches:list,current:cur,rpc,can:canD,why,directOnly:!!d.content.booking?.directOnly,onSaved:all=>{if(all)loadAsg();}});
     const rows = (d.content.routes || []).flatMap((r) => (r.times || []).filter((t) => !(r.retired || []).includes(t)).map((t) => ({ r, t, a: cur.find((x) => x.route === r.id && x.time === t) })));
-    put(asg, dateIn.el, table({ label: "Diagramación", rows, onRow: canD ? (x) => assign(x) : null, cols: [
+    put(asg, dateControls,daily.el, h("details",{},h("summary",{},"Detalle de asignaciones y conflictos"), table({ label: "Diagramación", rows, onRow: canD ? (x) => assign(x) : null, cols: [
       { h: "Salida", c: (x) => h("span", {}, h("strong", {}, x.t), h("small", { class: "sub block" }, routeName(d.content, x.r.id))) },
       { h: "Coche", c: (x) => (x.a ? (x.a.coach_ok ? chip(`Coche ${x.a.coach}`, "ok") : chip(x.a.coach ? `Coche ${x.a.coach}: mapa sin validar` : "Falta el coche", "warn")) : chip("Sin asignar", "off")) },
       { h: "Chofer · guarda", c: (x) => (x.a ? [x.a.driver, x.a.guard].filter(Boolean).join(" · ") || "—" : "—") },
-      { h: "Conflictos", c: (x) => (x.a?.conflicts_open ? chip(`${x.a.conflicts.length} para resolver`, "bad") : "—") }] }));
+      { h: "Conflictos", c: (x) => (x.a?.conflicts_open ? chip(`${x.a.conflicts.length} para resolver`, "bad") : "—") }] })));
   }
   function assign(x) {
     const coach = input({ label: "Número de coche", value: x.a?.coach || "", list: "coach-list", hint: "Del catálogo. Si el número no tiene mapa validado, la salida queda pendiente y no vende asientos." });
@@ -257,7 +268,7 @@ export function coches(ctx) {
   }
   load();
   return h("div", { class: "page" }, pageHead("Coches y diagramación", "Catálogo de coches con su mapa real y qué coche hace cada salida. Sin coche validado no se inventan asientos.",
-    canC && h("button", { type: "button", class: "btn btn--primary", onclick: () => form(null) }, icon("plus", 18), "Cargar un coche")), out, h("h2", { class: "h2" }, "Diagramación por salida"), asg);
+    canC && h("button", { type: "button", class: "btn btn--primary", onclick: () => form(null) }, icon("plus", 18), "Cargar un coche")), asg, h("h2", { class: "h2" }, "Catálogo de coches"), out);
 }
 
 /* =========================================================== SIN INTERNET */
