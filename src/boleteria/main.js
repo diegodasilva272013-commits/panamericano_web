@@ -50,7 +50,7 @@ async function api(path, init = {}) {
 
 // ---------------------------------------------------------------- equipo (configuración de esta PC)
 const LS = { get: (k, d = null) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } } };
-const EQ = Object.assign({ paper: "80", autoPrint: true, name: "" }, LS.get("pm-bol-equipo", {}));
+const EQ = Object.assign({ paper: "80", cashPaper: "a4-horizontal", autoPrint: true, name: "" }, LS.get("pm-bol-equipo", {}));
 const saveEq = () => { LS.set("pm-bol-equipo", EQ); setPaper(EQ.paper); };
 const DEVICE = (() => { let id = LS.get("pm-bol-device"); if (!id) { id = crypto.randomUUID(); LS.set("pm-bol-device", id); } return id; })();
 const DEV_SHORT = DEVICE.replace(/-/g, "").slice(0, 4).toUpperCase();
@@ -142,11 +142,16 @@ async function openCajaScreen(msg = "", target = null) {
     h("section", { class: "bol-entry__art" }, h("img", { src: "/img/logo-panamericano-vector.svg", alt: "Panamericano de Jujuy S.A." }), h("h1", {}, "Hola, " + (S.me.name || "")),
       h("p", {}, "Cada turno tiene su propia caja. Sin caja abierta no se puede vender, bloquear asientos ni pedir descuentos.")),
     h("section", { class: "bol-entry__form" }, h("h2", {}, "Abrí tu caja"), form,
-      previous.length ? h("details", { class: "prev" }, h("summary", {}, "Reimprimir cierres anteriores"), ...previous.map(x => h("div", { class: "prev__report" }, h("p", {}, `${x.window} · ${dm(x.opened_at)} ${hm(x.opened_at)} → ${dm(x.closed_at)} ${hm(x.closed_at)}`), h("button", { class: "btn btn--ghost btn--sm", type: "button", onclick: () => printCashSession(x.id) }, "Imprimir informe completo")))) : null)));
+      previous.length ? h("details", { class: "prev" }, h("summary", {}, "Reimprimir cierres anteriores"), cashFormatControl(), ...previous.map(x => h("div", { class: "prev__report" }, h("p", {}, `${x.window} · ${dm(x.opened_at)} ${hm(x.opened_at)} → ${dm(x.closed_at)} ${hm(x.closed_at)}`), h("button", { class: "btn btn--ghost btn--sm", type: "button", onclick: () => printCashSession(x.id) }, "Imprimir informe completo")))) : null)));
 }
 
 // ---------------------------------------------------------------- armado
 let els = {};
+const CASH_PAPERS = [["a4-horizontal","A4 horizontal"],["a4","A4 vertical"],["80","Térmica 80 mm"],["58","Térmica 58 mm"]];
+function cashFormatControl() {
+  const select = h("select", {"aria-label":"Formato de planilla", onchange:e=>{EQ.cashPaper=e.target.value; saveEq(); document.querySelectorAll(".cash-format select").forEach(el=>{el.value=EQ.cashPaper;});}}, ...CASH_PAPERS.map(([v,label])=>h("option",{value:v, selected:EQ.cashPaper===v},label)));
+  return h("label",{class:"cash-format"},h("span",{},"Formato de planilla"),select);
+}
 function shell() {
   const day = h("div", { class: "days", role: "group", "aria-label": "Día" });
   const tab = (t, ic, label) => h("button", { type: "button", role: "tab", "data-t": t, onclick: () => { S.tab = t; render(); if (t === "caja") loadCaja(); if (t === "historial") loadHist(); if (t === "equipo") loadEquipo(); } }, icon(ic, 18), label);
@@ -633,7 +638,7 @@ async function loadCaja() {
   } }, "Cerrar mi caja");
   els.caja.replaceChildren(
     h("header", { class: "caja__head" }, h("div", {}, h("h1", {}, "Mi caja"), h("p", { class: "hint" }, `${c.window} · ${c.user} · abierta ${dayLabel(new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(new Date(c.opened_at)))} a las ${hm(c.opened_at)}`)),
-      h("button", { type: "button", class: "btn btn--ghost", onclick: () => printCashSession(c.id) }, icon("descargar", 16), "Imprimir informe completo")),
+      h("div", {}, cashFormatControl(), h("button", { type: "button", class: "btn btn--ghost", onclick: () => printCashSession(c.id) }, icon("descargar", 16), "Imprimir informe completo"))),
     pendingWindow ? h("div", { class: "closebox switch-notice" }, h("b", {}, `Destino elegido: ${pendingWindow.boleteria} · ${pendingWindow.name}`), h("p", {}, "Contá el efectivo de la caja actual y cerrala para abrir la nueva."), h("button", { type: "button", class: "btn btn--ghost btn--sm", onclick: () => { pendingWindow = null; loadCaja(); } }, "Cancelar cambio")) : null,
     cajaKpis(c), byMethod(c.totals),
     h("div", { class: "closebox" }, h("p", { class: "lbl" }, "Cierre del turno"),
@@ -647,7 +652,7 @@ async function loadCaja() {
 async function printCashSession(id) {
   try {
     const detail = await rpc("bol_cash_detail", { p_session: id });
-    await printCashReport(detail, EQ.paper);
+    await printCashReport(detail, EQ.cashPaper);
   } catch (e) {
     toast("No se pudo imprimir el informe completo. La caja no se vuelve a cerrar: podés consultar y reimprimir desde Cajas anteriores.", "err", 9000);
   }
@@ -715,7 +720,7 @@ async function loadEquipo() {
     h("div", { class: "eqgrid" },
       h("section", {}, h("p", { class: "lbl" }, "Impresión"),
         h("p", { class: "hint" }, "La impresora se elige en el cuadro de impresión del sistema (sirve cualquier marca). Acá se ajusta el ancho del papel."),
-        h("label", { class: "field" }, h("span", {}, "Papel de la impresora"), paper),
+        h("label", { class: "field" }, h("span", {}, "Papel de los boletos"), paper), cashFormatControl(),
         h("label", { class: "check" }, auto, h("span", {}, "Abrir el cuadro de impresión apenas se cobra")), test,
         h("p", { class: "hint" }, "La venta se guarda y se cobra antes de imprimir. Si el boleto no sale (impresora apagada, sin papel o cuadro cancelado), se reimprime con el mismo número.")),
       h("section", {}, h("p", { class: "lbl" }, "Nombre del equipo"), name, h("p", { class: "lbl" }, "Venta sin internet"), offBox)));

@@ -298,3 +298,22 @@
 /* Cambio de caja del administrador: explícito, sin mezclar rendiciones. */
 .top__switch{align-self:flex-start;margin-top:4px;padding:4px 8px;border:1px solid rgba(243,239,230,.48);border-radius:5px;background:transparent;color:#f3efe6;font:inherit;font-size:11px;font-weight:600;line-height:1.2;white-space:nowrap;cursor:pointer}.top__switch:hover,.top__switch:focus-visible{border-color:var(--accent);background:rgba(255,255,255,.09)}.switch-notice{border:1px solid var(--accent);padding:12px;border-radius:8px;margin:12px 0}.switch-notice p{margin:6px 0}.switch-notice button{margin-top:6px}
 
+
+/* Planilla de recaudación: un renglón por registro y encabezado repetido en cada hoja. */
+.cash-print--table{font:400 8pt/1.18 Arial,sans-serif}
+.cash-print--table header{padding-bottom:1mm;gap:2mm}
+.cash-print--table header img{width:10mm}
+.cash-print--table h1{font-size:12pt}
+.cash-print--table h2{font-size:9.5pt;margin:2mm 0 1mm}
+.cash-print--table p{margin:1mm 0}
+.cash-print--table .cash-print__row{grid-template-columns:35mm minmax(0,1fr);gap:2mm;padding:.55mm 0}
+.cash-print--table .cash-print__row b{font-size:8pt}
+.cash-print--table footer{margin:2mm 0 0;padding-top:1mm;font-size:8pt}
+.cash-print__table{width:100%;table-layout:fixed;border-collapse:collapse;font:inherit;color:#000}
+.cash-print__table thead{display:table-header-group}
+.cash-print__table tr{break-inside:avoid;page-break-inside:avoid}
+.cash-print__table th,.cash-print__table td{padding:.65mm 1mm;border-bottom:.2mm solid #bbb;text-align:left;vertical-align:top;overflow-wrap:anywhere;white-space:normal}
+.cash-print__table th{font-weight:700;border-top:.3mm solid #000;border-bottom:.3mm solid #000;background:#eee}
+.cash-print__sub{display:block}
+.cash-format{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px}
+.cash-format select{max-width:100%;padding:6px;border:1px solid var(--rule-2);border-radius:6px;background:#fff;color:#222}
