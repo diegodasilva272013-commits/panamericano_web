@@ -29,9 +29,10 @@ async function check(code) {
     <p class="vt-route">${esc(short(r.from))} → ${esc(short(r.to))}</p>
     <dl class="vt-grid"><div><dt>Fecha</dt><dd>${esc(fDate(r.date))}</dd></div><div><dt>Sale</dt><dd>${esc(r.time)} h</dd></div>
     <div><dt>Asiento</dt><dd class="vt-seat">${esc(r.seat)}</dd></div><div><dt>Pasajero</dt><dd>${esc(r.initials || "Sin nombre")}${r.doc ? " · DNI " + esc(r.doc) : ""}</dd></div></dl>
-    <p class="vt-meta">Emitido en ${esc(r.boleteria)}</p>`;
+    <p class="vt-meta">Emitido en ${esc(r.boleteria)}</p><p class="vt-meta">Verificación pública: datos personales protegidos. <a href="/guarda">Acceso chofer o guarda</a> para controlar pasajeros con su usuario.</p>`;
 }
 
 $("#f").addEventListener("submit", (e) => { e.preventDefault(); if (input.value.trim()) check(input.value.trim()); });
 const q = new URLSearchParams(location.search).get("c");
 if (q) check(q); else input.focus();
+

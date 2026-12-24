@@ -116,7 +116,7 @@ function pickTrip() {
 const todayIso = () => new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(new Date());
 
 function openTrip(t) {
-  S.trip = t; store.set(TRIP_KEY, t.key);
+  S.trip = t; lastCheck = null; store.set(TRIP_KEY, t.key);
   S.from = currentStop(t, Date.now());
   const c = jget(CKEY(t.key), null);
   S.info = c?.info || null; S.manifest = c?.manifest || null; S.at = c?.at || 0; S.notices = [];
@@ -427,13 +427,15 @@ async function board(p, on) {
 // ---------------------------------------------------------------- controlar boleto
 let lastCheck = null, scanStop = null;
 function renderCheck() {
-  const code = h("input", { id: "code", placeholder: "Código del boleto o de la reserva", autocapitalize: "characters", autocomplete: "off", spellcheck: "false", "aria-label": "Código" });
+  const code = h("input", { id: "code", placeholder: "QR, código del boleto o de la venta", autocapitalize: "characters", autocomplete: "off", spellcheck: "false", "aria-label": "Código" });
   const out = h("div", { class: "gd-check__out", "aria-live": "polite" });
+  let request = 0;
   const go = async (v) => {
     if (!v.trim()) return;
+    const current = ++request, trip = S.trip; lastCheck = null;
     setText(out, "Controlando…");
-    try { lastCheck = await rpc("guard_check", { p_code: v, p_route: S.trip.routeId, p_date: S.trip.date, p_time: S.trip.time }); paintCheck(out); }
-    catch (e) { out.replaceChildren(h("p", { class: "gd-bad" }, why(e))); }
+    try { const result = await rpc("guard_check", { p_code: v, p_route: trip.routeId, p_date: trip.date, p_time: trip.time }); if (current !== request || S.trip !== trip || !out.isConnected) return; lastCheck = result; paintCheck(out); }
+    catch (e) { if (current === request && S.trip === trip && out.isConnected) out.replaceChildren(h("p", { class: "gd-bad" }, why(e))); }
   };
   const canScan = "BarcodeDetector" in window && navigator.mediaDevices?.getUserMedia;
   const video = h("video", { class: "gd-cam", playsinline: true, muted: true, hidden: true });
@@ -456,7 +458,7 @@ function renderCheck() {
   function stopScan() { scanStop?.(); }
   els.body.replaceChildren(h("div", { class: "gd-check" },
     h("h1", { class: "gd-h1" }, "Controlar un boleto"),
-    h("p", { class: "gd-hint" }, "Escaneá el QR del boleto (impreso o en el celular del pasajero) o escribí el código. También sirve el código de una reserva de la web (PB-…)."),
+    h("p", { class: "gd-hint" }, "Escaneá el QR del boleto (impreso o en el celular del pasajero) o escribí el código. Para controlar todos los asientos de una venta, ingresá el código Venta (PB-…) impreso al pie de cada boleto."),
     scanBtn, video,
     h("form", { class: "gd-check__f", onsubmit: (e) => { e.preventDefault(); go(code.value); } }, code, h("button", { type: "submit", class: "btn btn--ghost" }, "Controlar")),
     out));
@@ -468,10 +470,11 @@ function paintCheck(out) {
   out.replaceChildren(h("div", { class: "gd-verdict " + (c.valid ? "is-ok" : "is-bad") },
     h("strong", {}, c.valid ? "✓ " + REASON.ok : "✕ " + (REASON[c.reason] || "No válido")),
     c.code ? h("code", {}, c.code) : null,
+    c.valid ? h("p", {}, `${(c.seats || []).length} asiento${(c.seats || []).length === 1 ? "" : "s"} verificado${(c.seats || []).length === 1 ? "" : "s"}`) : null,
     c.reason === "otro_viaje" && c.trip ? h("p", {}, `Es del viaje de las ${c.trip.time} del ${String(c.trip.date).slice(0, 10)}.`) : null,
-    ...(c.seats || []).map((p) => h("div", { class: "gd-verdict__seat" },
-      h("span", {}, h("b", {}, `Asiento ${p.seat}`), ` · ${short(p.from_name)} → ${short(p.to_name)}`, h("small", {}, [p.name !== "Pasajero" ? p.name : "", p.doc ? "DNI " + docPretty(p.doc) : ""].filter(Boolean).join(" · "))),
-      c.valid && p.status === "confirmada" ? h("button", { type: "button", class: "gd-up" + (p.boarded_at ? " is-on" : ""), onclick: async () => { try { await rpc("guard_board", { p_id: p.id, p_on: !p.boarded_at }); p.boarded_at = p.boarded_at ? null : new Date().toISOString(); paintCheck(out); refresh(true); } catch (e) { toast(why(e), "err"); } } }, p.boarded_at ? "Subió" : "Marcar subió") : null))));
+    ...(c.valid ? c.seats || [] : []).map((p) => h("div", { class: "gd-verdict__seat" },
+      h("span", {}, h("b", {}, `Asiento ${p.seat}`), ` · ${short(p.from_name)} → ${short(p.to_name)}`, h("small", {}, [p.name && p.name !== "Pasajero" ? p.name : "Nombre no registrado", p.doc ? "DNI " + docPretty(p.doc) : "DNI no registrado"].join(" · "))),
+      c.valid && p.status === "confirmada" ? h("button", { type: "button", class: "gd-up" + (p.boarded_at ? " is-on" : ""), disabled: !!p.boarded_at, onclick: async (e) => { e.currentTarget.disabled = true; try { const boarded = await rpc("guard_board", { p_id: p.id, p_on: true }); p.boarded_at = boarded.boarded_at; if (lastCheck === c && out.isConnected) paintCheck(out); refresh(true); } catch (err) { toast(why(err), "err"); if (lastCheck === c && out.isConnected) paintCheck(out); } } }, p.boarded_at ? "Ya registrado" : "Confirmar subida") : null))));
 }
 
 // ---------------------------------------------------------------- avisos
@@ -543,3 +546,4 @@ async function voidTicket(t) {
 }
 
 boot();
+

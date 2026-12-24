@@ -169,15 +169,17 @@
 
 /* ------------------------------------------------------------ impresión */
 #print-area{display:none}
-@page ticket{size:80mm auto;margin:2mm 3mm}
+#print-area.tk-measure{display:block;position:absolute;left:0;top:0;visibility:hidden;pointer-events:none}
+@page ticket{size:80mm 160mm;margin:2mm 3mm}
 @media print{
   body.is-printing>*:not(#print-area){display:none!important}
-  body.is-printing #print-area{display:block}
+  body.is-printing{margin:0!important;padding:0!important;min-width:0!important;overflow:visible!important;background:#fff!important}
+  body.is-printing #print-area{display:block;position:static;overflow:visible}
   body:not(.is-printing) .erp.bol .top,body:not(.is-printing) .board,body:not(.is-printing) .sale,body:not(.is-printing) .caja__head button,body:not(.is-printing) .acts,body:not(.is-printing) .toasts{display:none!important}
   body:not(.is-printing) .bol__main{display:block;padding:0;background:none}
   body:not(.is-printing) .caja{border:0;box-shadow:none;padding:0}
 }
-.tk{page:ticket;break-after:page;width:72mm;color:#000;background:#fff;font:400 10pt/1.3 'Hanken Grotesk',Arial,sans-serif}
+.tk{page:ticket;break-after:page;break-inside:avoid;box-sizing:border-box;max-width:100%;overflow-wrap:anywhere;width:72mm;color:#000;background:#fff;font:400 10pt/1.3 'Hanken Grotesk',Arial,sans-serif}
 .tk:last-child{break-after:auto}
 .tk__head{display:flex;align-items:center;gap:3mm;padding-bottom:2mm;border-bottom:.4mm solid #000}
 .tk__logo{width:16mm;height:auto;filter:grayscale(1) contrast(1.4)}
@@ -185,7 +187,7 @@
 .tk__head span{font-size:8.5pt;letter-spacing:.12em;text-transform:uppercase}
 .tk__copy{margin-top:2mm;text-align:center;font-weight:800;letter-spacing:.2em;border:.3mm solid #000;padding:.8mm}
 .tk__route{margin-top:2.5mm;font:800 13pt 'Bricolage Grotesque',Arial,sans-serif}
-.tk__grid{display:grid;grid-template-columns:1fr 1fr;gap:1.5mm 3mm;margin-top:2mm}
+.tk__grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.5mm 3mm;margin-top:2mm}
 .tk__grid dt{font-size:7.5pt;text-transform:uppercase;letter-spacing:.08em}
 .tk__grid dd{font-weight:700;font-size:10.5pt}
 .tk__grid dd::first-letter{text-transform:uppercase}
@@ -194,10 +196,12 @@
 .tk__seat b{font:800 22pt/1 'Bricolage Grotesque',Arial,sans-serif}
 .tk__pax{margin-top:2mm;font-weight:600}
 .tk__price{margin-top:1.5mm;font-weight:700}
-.tk__code{display:grid;grid-template-columns:24mm 1fr;gap:3mm;align-items:center;margin-top:3mm;padding-top:2.5mm;border-top:.3mm dashed #000}
-.tk__qr svg{display:block;width:24mm;height:24mm}
+.tk__code{display:grid;grid-template-columns:minmax(0,1fr);gap:1mm;justify-items:center;align-items:center;text-align:center;margin-top:3mm;padding-top:2mm;border-top:.3mm dashed #000;break-inside:avoid}
+.tk__batch{text-align:center;margin-top:1mm;font-size:8pt;font-weight:700}
+.tk__qr{background:#fff;max-width:100%}
+.tk__qr svg{display:block;width:32mm;height:32mm;max-width:100%;shape-rendering:crispEdges}
 .tk__code span{display:block;font-size:7.5pt;text-transform:uppercase;letter-spacing:.1em}
-.tk__code b{display:block;font:700 12pt ui-monospace,Consolas,monospace;letter-spacing:.04em}
+.tk__code b{display:block;font:700 12pt ui-monospace,Consolas,monospace;letter-spacing:.04em;overflow-wrap:anywhere}
 .tk__code small{font-size:7.5pt}
 .tk__foot{margin-top:2.5mm;padding-top:1.5mm;border-top:.3mm solid #000;font-size:7.5pt;line-height:1.35}
 
@@ -280,3 +284,4 @@
 .block-reason__quick{display:flex;flex-wrap:wrap;gap:6px}
 .block-reason__quick .btn{min-height:38px;padding:6px 10px;font-size:12px;white-space:nowrap}
 .block-reason__quick .btn[aria-pressed="true"]{background:#242029;color:#fff;border-color:#242029}
+

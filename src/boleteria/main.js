@@ -358,7 +358,7 @@ function renderSale() {
   }
 
   // pasajeros (opcional)
-  draft.people = draft.seats.map((s, i) => draft.people[i] || { name: "", doc: "" });
+  draft.people = draft.seats.map((s) => draft.people.find((p) => p.seat === s) || { seat: s, name: "", doc: "" });
   const pax = h("div", { class: "pax" }, h("p", { class: "pax__t" }, "Pasajeros ", h("small", {}, "nombre y DNI son opcionales, pero conviene pedirlos")),
     ...draft.seats.map((s, i) => h("div", { class: "pax__row" }, h("span", { class: "pax__seat" }, s),
       h("input", { placeholder: "Nombre y apellido", value: draft.people[i].name, "aria-label": `Nombre del pasajero del asiento ${s}`, oninput: (e) => { draft.people[i].name = e.target.value; } }),
@@ -468,6 +468,7 @@ async function sell(dep) {
   if (draft.method === "mp_local" && !draft.ref) { toast("Escribí el número de operación de Mercado Pago.", "err"); return; }
   const typed = num(draft.price);
   if (fare == null && !(typed > 0)) { toast("Escribí el precio del pasaje.", "err"); return; }
+  const expectedSeats = [...draft.seats];
   busy = true;
   const go = els.sale.querySelector(".go"); go.disabled = true; setText(go, "Guardando la venta…");
   let r;
@@ -484,19 +485,24 @@ async function sell(dep) {
   busy = false;
   draft = newDraft(dep);
   loadDeps(true); loadDiscounts();
-  if (r.pending) await qrFlow(dep, r);
-  else await receipt(dep, r.tickets, { total: r.total, discount: r.discount });
+  if (r.pending) await qrFlow(dep, { ...r, expectedSeats });
+  else await receipt(dep, r.tickets, { total: r.total, discount: r.discount, expectedSeats });
 }
 
 // Comprobante de la venta: desde acá se imprime (y se reimprime) el MISMO boleto. El operador confirma si el papel salió.
-async function receipt(dep, tickets, { total, discount } = {}) {
+async function receipt(dep, tickets, { total, discount, expectedSeats } = {}) {
+  if (!Array.isArray(tickets) || !tickets.length || (expectedSeats && (tickets.length !== expectedSeats.length || new Set(tickets.map(t => String(t.seat))).size !== expectedSeats.length || expectedSeats.some(s => !tickets.some(t => String(t.seat) === String(s)))))) {
+    toast("La venta quedó guardada. Hay una diferencia con los boletos recibidos: revisá el Historial. No vuelvas a cobrar.", "err", 15000);
+    return;
+  }
+  const count = tickets.length, all = count > 1 ? `los ${count} boletos` : "el boleto";
   const opts = { routeName: `Servicio ${short(dep.route.from)} → ${short(dep.route.to)}`, seller: S.me.name, timesOf };
-  const st = h("p", { class: "sold__st", role: "status" }, "Venta guardada y cobrada. Falta imprimir el boleto.");
-  const ask = h("div", { class: "sold__ask", hidden: true }, h("span", {}, "¿Salió bien el boleto?"),
-    h("button", { type: "button", class: "btn btn--sm", onclick: () => mark("salio") }, "Sí, salió"),
-    h("button", { type: "button", class: "btn btn--ghost btn--sm", onclick: () => mark("no_salio") }, "No salió"));
+  const st = h("p", { class: "sold__st", role: "status" }, `Venta guardada y cobrada. Falta imprimir ${all}.`);
+  const ask = h("div", { class: "sold__ask", hidden: true }, h("span", {}, `¿Salieron completos ${all}, con nombre y QR?`),
+    h("button", { type: "button", class: "btn btn--sm", onclick: () => mark("salio") }, "Sí, todos completos"),
+    h("button", { type: "button", class: "btn btn--ghost btn--sm", onclick: () => mark("no_salio") }, "Faltan o están cortados"));
   let prints = 0;
-  const pr = h("button", { type: "button", class: "btn btn--primary", onclick: () => doPrint() }, icon("descargar", 16), "Imprimir boleto" + (tickets.length > 1 ? "s" : ""));
+  const pr = h("button", { type: "button", class: "btn btn--primary", onclick: () => doPrint() }, icon("descargar", 16), `Imprimir ${all}`);
   async function doPrint() {
     pr.disabled = true;
     try {
@@ -508,14 +514,14 @@ async function receipt(dep, tickets, { total, discount } = {}) {
   }
   async function mark(kind) {
     try { await rpc("bol_print_log", { p_tickets: tickets.map((t) => t.code), p_kind: kind, p_reprint: prints > 1, p_device: EQ.name || DEV_SHORT }); } catch (e) { toast(why(e), "err"); }
-    ask.hidden = true; setText(st, kind === "salio" ? "Boleto impreso." : "Quedó anotado que no salió. Revisá la impresora y tocá «Imprimir de nuevo».");
+    ask.hidden = true; setText(st, kind === "salio" ? `${count} boleto${count === 1 ? "" : "s"}: impresión confirmada.` : "Quedó anotado que no salió. Revisá la impresora y tocá «Imprimir de nuevo».");
   }
   const close = h("button", { type: "button", class: "btn btn--ghost", onclick: () => { ov.remove(); resolve(); } }, "Listo, nueva venta");
   let resolve; const p = new Promise((r) => { resolve = r; });
   const ov = h("div", { class: "modal" }, h("div", { class: "modal__box sold", role: "dialog", "aria-modal": "true", "aria-label": "Venta realizada" },
     h("h3", {}, "Venta realizada"),
     h("p", { class: "sold__t" }, money(total ?? tickets.reduce((a, t) => a + (Number(t.price) || 0), 0)), h("small", {}, ` · ${tickets[0].method === "efectivo" ? "Efectivo" : "Mercado Pago"}${Number(discount) > 0 ? ` · con descuento de ${money(discount)}` : ""}`)),
-    h("ul", {}, ...tickets.map((t) => h("li", {}, h("b", {}, `Asiento ${t.seat}`), h("span", {}, `${short(t.from)} → ${short(t.to)}`), h("code", {}, t.code)))),
+    h("ul", {}, ...tickets.map((t) => h("li", {}, h("b", {}, `Asiento ${t.seat}`), h("span", {}, `${short(t.from)} → ${short(t.to)}`, h("small", {}, ` · ${t.name && t.name !== "Pasajero" ? t.name : "Nombre no registrado"}`)), h("code", {}, t.code)))),
     tickets.some((t) => t.manual) ? h("p", { class: "hint" }, "Precio escrito a mano: queda marcado así en la caja y en el registro de ventas.") : null,
     st, ask, h("div", { class: "modal__act" }, close, pr)));
   document.body.append(ov);
@@ -555,7 +561,7 @@ async function qrFlow(dep, sale) {
     const st = await api(`/api/pay/status?code=${encodeURIComponent(sale.code)}`);
     if (st.json?.state === "confirmada") {
       setText(status, "¡Pago recibido! Emitiendo…");
-      try { const x = await rpc("bol_issue", { p_code: sale.code }); if (x.tickets?.length) { await close(false); await receipt(dep, x.tickets, { total: sale.total }); return; } }
+      try { const x = await rpc("bol_issue", { p_code: sale.code }); if (x.tickets?.length) { await close(false); await receipt(dep, x.tickets, { total: sale.total, expectedSeats: sale.expectedSeats }); return; } }
       catch (e) { setText(status, why(e)); }
     }
     await new Promise((res) => setTimeout(res, 3000));
@@ -778,3 +784,4 @@ function offlineQuota(q, pkg, rerender) {
 }
 
 boot();
+
