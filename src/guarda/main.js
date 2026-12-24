@@ -420,7 +420,7 @@ function renderManifest() {
     })) : h("div", { class: "gd-empty" }, h("strong", {}, "Todavía no hay pasajes vendidos para este viaje.")));
 }
 async function board(p, on) {
-  try { await rpc("guard_board", { p_id: p.id, p_on: on }); p.boarded_at = on ? new Date().toISOString() : null; renderManifest(); }
+  try { const trip = S.trip; const result = await rpc("guard_board", { p_id: p.id, p_on: on }); if (S.trip !== trip) return; p.boarded_at = result.boarded_at; renderManifest(); }
   catch (e) { toast(why(e), "err"); }
 }
 
@@ -474,7 +474,7 @@ function paintCheck(out) {
     c.reason === "otro_viaje" && c.trip ? h("p", {}, `Es del viaje de las ${c.trip.time} del ${String(c.trip.date).slice(0, 10)}.`) : null,
     ...(c.valid ? c.seats || [] : []).map((p) => h("div", { class: "gd-verdict__seat" },
       h("span", {}, h("b", {}, `Asiento ${p.seat}`), ` · ${short(p.from_name)} → ${short(p.to_name)}`, h("small", {}, [p.name && p.name !== "Pasajero" ? p.name : "Nombre no registrado", p.doc ? "DNI " + docPretty(p.doc) : "DNI no registrado"].join(" · "))),
-      c.valid && p.status === "confirmada" ? h("button", { type: "button", class: "gd-up" + (p.boarded_at ? " is-on" : ""), disabled: !!p.boarded_at, onclick: async (e) => { e.currentTarget.disabled = true; try { const boarded = await rpc("guard_board", { p_id: p.id, p_on: true }); p.boarded_at = boarded.boarded_at; if (lastCheck === c && out.isConnected) paintCheck(out); refresh(true); } catch (err) { toast(why(err), "err"); if (lastCheck === c && out.isConnected) paintCheck(out); } } }, p.boarded_at ? "Ya registrado" : "Confirmar subida") : null))));
+      c.valid && p.status === "confirmada" ? h("button", { type: "button", class: "gd-up" + (p.boarded_at ? " is-on" : ""), disabled: !!p.boarded_at, onclick: async (e) => { e.currentTarget.disabled = true; try { const trip = S.trip; const boarded = await rpc("guard_confirm_board", { p_code: c.code, p_route: trip.routeId, p_date: trip.date, p_time: trip.time, p_id: p.id }); p.boarded_at = boarded.boarded_at; toast(boarded.already_registered ? "Ese asiento ya estaba registrado." : "Pasajero verificado y registrado.", "ok"); if (lastCheck === c && out.isConnected) paintCheck(out); refresh(true); } catch (err) { toast(why(err), "err"); if (lastCheck === c && out.isConnected) paintCheck(out); } } }, p.boarded_at ? "Ya registrado" : "Confirmar subida") : null))));
 }
 
 // ---------------------------------------------------------------- avisos
