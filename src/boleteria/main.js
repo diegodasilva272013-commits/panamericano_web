@@ -59,6 +59,11 @@ setPaper(EQ.paper);
 // ---------------------------------------------------------------- estado
 const S = { me: null, content: null, cfg: {}, date: todayJ(), deps: [], info: new Map(), sel: null, tab: "vender", mp: false, loading: false, caja: null, discounts: [], offline: false, pkg: null, board: "" };
 let draft = null;
+let pendingWindow = null, pollTimer = null;
+function resetWindowDraft() {
+  ++depRequest; clearTimeout(discTimer); clearInterval(pollTimer);
+  S.board = ""; S.sel = null; draft = null; S.deps = []; S.info = new Map(); S.discounts = []; S.tab = "vender"; S.loading = false;
+}
 const newDraft = (dep) => ({ key: dep.key, to: dep.dests.at(-1).idx, n: 0, seats: [], manual: true, people: [], price: "", method: "efectivo", received: "", ref: "", mode: "vender", blockSel: [], releaseSel: [], reason: "", discount: null });
 
 // ---------------------------------------------------------------- entrar
@@ -106,23 +111,28 @@ async function boot() {
   shell();
   loadDeps();
   syncOffline(true);
-  setInterval(() => { if (!document.hidden && !document.querySelector(".modal") && !S.offline) { loadDeps(true); loadDiscounts(); } }, POLL_MS);
-  window.addEventListener("online", () => syncOffline(false));
+  clearInterval(pollTimer);
+  pollTimer = setInterval(() => { if (S.caja && !document.hidden && !document.querySelector(".modal") && !S.offline) { loadDeps(true); loadDiscounts(); } }, POLL_MS);
+  window.removeEventListener("online", onWindowOnline);
+  window.addEventListener("online", onWindowOnline);
 }
 
 // ---------------------------------------------------------------- abrir caja
-async function openCajaScreen(msg = "") {
+const onWindowOnline = () => { if (S.caja) syncOffline(false); };
+async function openCajaScreen(msg = "", target = null) {
   let wins = [], previous = [];
   try { wins = (await rpc("bol_windows_list")).filter((w) => w.active); } catch (e) { msg = why(e); }
   try { previous = (await rpc("bol_cash_list", { p_user: S.me.user_id })).filter(x => !x.open); } catch { /* Abrir una caja no depende del historial. */ }
   const mine = S.me.admin ? wins : wins.filter((w) => w.users.some((u) => u.user_id === S.me.user_id));
-  const sel = h("select", { id: "win" }, ...mine.map((w) => h("option", { value: w.id }, `${w.name} · ${w.boleteria}`)));
+  const preferred = mine.find(w => w.id === target?.id);
+  const sel = h("select", { id: "win", required: true }, h("option", { value: "", disabled: true, selected: !preferred && (S.me.admin || mine.length !== 1) }, "Elegí una ventanilla"), ...mine.map((w) => h("option", { value: w.id, selected: preferred ? w.id === preferred.id : !S.me.admin && mine.length === 1 }, `${w.name} · ${w.boleteria}`)));
   const float = h("input", { id: "float", inputmode: "numeric", placeholder: "$ 0", value: "" });
   const err = h("p", { class: "login__err", role: "alert" }, msg);
-  const btn = h("button", { class: "btn btn--primary", type: "submit", disabled: !mine.length }, "Abrir mi caja");
+  const btn = h("button", { class: "btn btn--primary", type: "submit", disabled: !sel.value }, "Abrir mi caja");
+  sel.addEventListener("change", () => { btn.disabled = !sel.value; });
   const form = h("form", { class: "login", onsubmit: async (e) => {
-    e.preventDefault(); btn.disabled = true; setText(err, "");
-    try { S.caja = await rpc("bol_cash_open", { p_window: sel.value, p_float: num(float.value) }); toast("Caja abierta.", "ok"); boot(); }
+    e.preventDefault(); if (!sel.value || !mine.some(w => w.id === sel.value)) { setText(err, "Elegí una ventanilla."); return; } btn.disabled = true; setText(err, "");
+    try { S.caja = await rpc("bol_cash_open", { p_window: sel.value, p_float: num(float.value) }); resetWindowDraft(); pendingWindow = null; toast("Caja abierta.", "ok"); boot(); }
     catch (x) { setText(err, why(x)); btn.disabled = false; }
   } },
     h("label", { for: "win" }, "Ventanilla"), mine.length ? sel : h("p", {}, "No tenés ventanillas asignadas. Pedile a la administración que te asigne una (Gestión → Ventanillas)."),
@@ -151,7 +161,7 @@ function shell() {
   app.replaceChildren(h("div", { class: "erp bol" },
     h("header", { class: "top" },
       h("img", { class: "top__logo", src: "/img/logo-panamericano-vector.svg", alt: "Panamericano" }),
-      h("div", { class: "top__who" }, h("span", {}, S.me.window || "Boletería"), h("strong", { class: "top__bol" }, S.me.boleteria)),
+      h("div", { class: "top__who" }, h("span", {}, S.me.window || "Boletería"), h("strong", { class: "top__bol" }, S.me.boleteria), S.me.admin ? h("button", { type: "button", class: "top__switch", onclick: chooseWindow }, "Cambiar boletería ▾") : null),
       tabs,
       h("div", { class: "top__me" }, els.pend, els.status, h("span", {}, S.me.name, h("small", { class: "block sub" }, `Caja desde ${hm(S.caja.opened_at)}`)),
         h("button", { type: "button", class: "link", onclick: async () => { await sb.auth.signOut(); location.reload(); } }, icon("logout", 16), "Salir"))),
@@ -194,8 +204,9 @@ async function loadDeps(quiet = false) {
 let discTimer = null;
 async function loadDiscounts() {
   try {
+    const sessionId = S.caja?.id; if (!sessionId) return;
     const prev = new Map(S.discounts.map((x) => [x.id, x.status]));
-    S.discounts = await rpc("bol_discount_mine");
+    const next = await rpc("bol_discount_mine"); if (S.caja?.id !== sessionId) return; S.discounts = next;
     for (const x of S.discounts) {
       if (prev.get(x.id) !== "pendiente" || x.status === "pendiente") continue;
       if (x.status === "aprobada") toast(`Descuento ${x.ref} aprobado por ${x.decided_by}: ${x.pax} ${x.pax === 1 ? "pasaje" : "pasajes"} a ${money(perPax(x))}. Ya podés cobrar esa venta (vence ${hm(x.expires_at)}).`, "ok", 15000);
@@ -570,6 +581,22 @@ async function qrFlow(dep, sale) {
 }
 
 // ---------------------------------------------------------------- mi caja
+async function chooseWindow() {
+  if (!S.me?.admin || !S.caja) return;
+  const current = S.caja.id;
+  let windows;
+  try { windows = (await rpc("bol_windows_list")).filter(w => w.active && w.id !== S.caja?.window_id); }
+  catch (e) { toast(why(e), "err"); return; }
+  if (S.caja?.id !== current) return;
+  if (!windows.length) { toast("No hay otras ventanillas activas disponibles.", "err"); return; }
+  const select = h("select", { "aria-label": "Boletería de destino" }, h("option", { value: "", disabled: true, selected: true }, "Elegí otra boletería"), ...windows.map(w => h("option", { value: w.id }, `${w.boleteria} · ${w.name}`)));
+  const dialog = confirmBox(h("div", {}, h("h3", {}, "Cambiar boletería"), h("p", {}, `Caja actual: ${S.me.boleteria}. Para cambiar de ventanilla, primero se cierra esta caja y después se abre la nueva. No se trasladan cobros ni boletos.`), select), "Continuar al cierre", "Cancelar");
+  select.focus(); const ok = await dialog;
+  if (!ok || S.caja?.id !== current) return;
+  const target = windows.find(w => w.id === select.value);
+  if (!target) { toast("Elegí la boletería de destino.", "err"); return; }
+  pendingWindow = target; S.tab = "caja"; render(); await loadCaja();
+}
 const kpi = (l, v, s) => h("div", { class: "kpi" }, h("span", { class: "kpi__l" }, l), h("strong", { class: "kpi__v" }, v), s ? h("span", { class: "kpi__s" }, s) : null);
 const METHOD = { efectivo: "Efectivo", mercadopago: "Mercado Pago", transferencia: "Transferencia", tarjeta: "Tarjeta", otro: "Otro" };
 function cajaKpis(c) {
@@ -583,26 +610,31 @@ const byMethod = (t) => h("div", { class: "tbl" }, h("table", {}, h("thead", {},
   h("tbody", {}, ...Object.entries(t.by_method || {}).map(([m, v]) => h("tr", {}, h("td", {}, METHOD[m] || m), h("td", { class: "num" }, money(v.cobros)), h("td", { class: "num" }, money(v.devoluciones)), h("td", { class: "num" }, h("b", {}, money(v.neto))))))));
 async function loadCaja() {
   els.caja.replaceChildren(h("p", { class: "hint" }, "Cargando la caja…"));
+  const cajaId = S.caja?.id; if (!cajaId) return;
   let c, list = [];
-  try { [c, list] = await Promise.all([rpc("bol_cash_detail", { p_session: S.caja.id }), rpc("bol_cash_list", { p_user: S.me.user_id })]); }
+  try { [c, list] = await Promise.all([rpc("bol_cash_detail", { p_session: cajaId }), rpc("bol_cash_list", { p_user: S.me.user_id })]); }
   catch (e) { els.caja.replaceChildren(h("p", { class: "hint" }, why(e))); return; }
+  if (S.caja?.id !== cajaId) return;
   const counted = h("input", { inputmode: "numeric", placeholder: "$", "aria-label": "Efectivo contado" });
   const note = h("input", { placeholder: "Nota (opcional)", "aria-label": "Nota del cierre" });
   const diff = h("b", {});
   counted.addEventListener("input", () => { const d = num(counted.value) - Number(c.totals.expected_cash); setText(diff, counted.value ? (d === 0 ? "sin diferencia" : (d > 0 ? "sobran " : "faltan ") + money(Math.abs(d))) : "—"); });
   const closeBtn = h("button", { type: "button", class: "btn btn--primary", onclick: async () => {
     if (!counted.value) { toast("Escribí cuánto efectivo contaste.", "err"); return; }
-    if (!(await confirmBox(`Cerrar la caja con ${money(num(counted.value))} contados. Después no se puede vender con esta caja.`, "Cerrar caja", "Volver"))) return;
+    if (!(await confirmBox(`Cerrar la caja con ${money(num(counted.value))} contados. Después no se puede vender con esta caja.${pendingWindow ? " Luego podrás abrir " + pendingWindow.boleteria + " · " + pendingWindow.name + "." : ""}`, "Cerrar caja", "Volver"))) return;
+    if (S.caja?.id !== cajaId) return;
     closeBtn.disabled = true;
     let x;
     try { x = await rpc("bol_cash_close", { p_counted: num(counted.value), p_note: note.value }); }
     catch (e) { toast(why(e), "err", 7000); closeBtn.disabled = false; return; }
-    toast(`Caja cerrada. Diferencia: ${money(x.difference)}.`, "ok", 6000); S.caja = null;
-    await printCashSession(x.id); await openCajaScreen();
+    const target = pendingWindow; pendingWindow = null;
+    toast(`Caja cerrada. Diferencia: ${money(x.difference)}.`, "ok", 6000); S.caja = null; resetWindowDraft();
+    await printCashSession(x.id); await openCajaScreen("", target);
   } }, "Cerrar mi caja");
   els.caja.replaceChildren(
     h("header", { class: "caja__head" }, h("div", {}, h("h1", {}, "Mi caja"), h("p", { class: "hint" }, `${c.window} · ${c.user} · abierta ${dayLabel(new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(new Date(c.opened_at)))} a las ${hm(c.opened_at)}`)),
       h("button", { type: "button", class: "btn btn--ghost", onclick: () => printCashSession(c.id) }, icon("descargar", 16), "Imprimir informe completo")),
+    pendingWindow ? h("div", { class: "closebox switch-notice" }, h("b", {}, `Destino elegido: ${pendingWindow.boleteria} · ${pendingWindow.name}`), h("p", {}, "Contá el efectivo de la caja actual y cerrala para abrir la nueva."), h("button", { type: "button", class: "btn btn--ghost btn--sm", onclick: () => { pendingWindow = null; loadCaja(); } }, "Cancelar cambio")) : null,
     cajaKpis(c), byMethod(c.totals),
     h("div", { class: "closebox" }, h("p", { class: "lbl" }, "Cierre del turno"),
       h("label", { class: "recv" }, h("span", {}, "Efectivo contado"), counted, h("span", {}, "Diferencia"), diff), note, closeBtn,
@@ -787,4 +819,5 @@ function offlineQuota(q, pkg, rerender) {
 }
 
 boot();
+
 

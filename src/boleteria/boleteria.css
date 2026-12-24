@@ -294,3 +294,7 @@
 .cash-print footer{border-top:.4mm solid #000;margin:3mm 0 0;padding-top:2mm;break-inside:avoid;font-weight:700}
 
 .cash-print--wide .cash-print__row{display:grid;grid-template-columns:58mm minmax(0,1fr);gap:3mm;align-items:start;padding:1.2mm 0}.cash-print header img{filter:grayscale(1)}
+
+/* Cambio de caja del administrador: explícito, sin mezclar rendiciones. */
+.top__switch{align-self:flex-start;margin-top:4px;padding:4px 8px;border:1px solid rgba(243,239,230,.48);border-radius:5px;background:transparent;color:#f3efe6;font:inherit;font-size:11px;font-weight:600;line-height:1.2;white-space:nowrap;cursor:pointer}.top__switch:hover,.top__switch:focus-visible{border-color:var(--accent);background:rgba(255,255,255,.09)}.switch-notice{border:1px solid var(--accent);padding:12px;border-radius:8px;margin:12px 0}.switch-notice p{margin:6px 0}.switch-notice button{margin-top:6px}
+
