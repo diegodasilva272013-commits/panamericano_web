@@ -18,7 +18,7 @@ export async function enableDiscountNotices() {
   if(!("Notification" in window) || !("serviceWorker" in navigator)) {toast("Este navegador no admite avisos del dispositivo. Los avisos internos siguen activos.","err",6000);return;}
   try {
     if(await Notification.requestPermission()!=="granted"){toast("Notificaciones no habilitadas. Los avisos internos siguen activos.","err",6000);return;}
-    const scope=location.pathname.startsWith("/boleteria")?"/boleteria":"/gestion";
+    const scope=location.pathname.startsWith("/boleteria")?"/boleteria":"/erp";
     const sw=scope==="/boleteria"?"/sw-boleteria.js":"/sw-gestion-notificaciones.js";
     await navigator.serviceWorker.register(sw,{scope});
     toast("Avisos habilitados mientras el sistema esté abierto.","ok",5000);
@@ -27,9 +27,9 @@ export async function enableDiscountNotices() {
 export async function notifyDiscount(d) {
   if(!("Notification" in window) || Notification.permission!=="granted" || !("serviceWorker" in navigator))return;
   try {
-    const scope=location.pathname.startsWith("/boleteria")?"/boleteria":"/gestion";
+    const scope=location.pathname.startsWith("/boleteria")?"/boleteria":"/erp";
     const reg=await navigator.serviceWorker.getRegistration(scope);
-    if(reg?.active) await reg.showNotification("Panamericano · Descuento pendiente",{body:discountMessage(d),tag:"pan-discount-"+d.id,icon:"/img/logo-panamericano-vector.svg",data:{url:scope==="/gestion"?"/gestion#/descuentos":"/boleteria"}});
+    if(reg?.active) await reg.showNotification("Panamericano · Descuento pendiente",{body:discountMessage(d),tag:"pan-discount-"+d.id,icon:"/img/logo-panamericano-vector.svg",data:{url:scope==="/erp"?"/erp#/descuentos":"/boleteria"}});
   } catch { /* El aviso interno sigue disponible. */ }
 }
 export function createDiscountInbox({rpc, errorText, openDetails, onDecision, onPending}) {
