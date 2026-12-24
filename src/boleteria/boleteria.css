@@ -285,3 +285,12 @@
 .block-reason__quick .btn{min-height:38px;padding:6px 10px;font-size:12px;white-space:nowrap}
 .block-reason__quick .btn[aria-pressed="true"]{background:#242029;color:#fff;border-color:#242029}
 
+
+/* Auditoría impresa de caja: páginas independientes del boleto; cada fila queda completa. */
+.cash-print{page:cashreport;color:#000;background:#fff;box-sizing:border-box;max-width:100%;overflow-wrap:anywhere;font:400 9pt/1.35 'Hanken Grotesk',Arial,sans-serif}
+.cash-print header{display:flex;gap:2mm;align-items:center;border-bottom:.4mm solid #000;padding-bottom:2mm}
+.cash-print header img{width:14mm;height:auto}.cash-print h1{font-size:13pt;margin:0}.cash-print h2{font-size:11pt;border-bottom:.3mm solid #000;margin:3mm 0 1mm;break-after:avoid}
+.cash-print p{margin:1.5mm 0}.cash-print__row{padding:1.5mm 0;border-bottom:.2mm dotted #777;break-inside:avoid}.cash-print__row b{display:block;font-size:9.5pt}
+.cash-print footer{border-top:.4mm solid #000;margin:3mm 0 0;padding-top:2mm;break-inside:avoid;font-weight:700}
+
+.cash-print--wide .cash-print__row{display:grid;grid-template-columns:58mm minmax(0,1fr);gap:3mm;align-items:start;padding:1.2mm 0}.cash-print header img{filter:grayscale(1)}

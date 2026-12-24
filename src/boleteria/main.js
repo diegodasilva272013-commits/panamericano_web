@@ -7,8 +7,9 @@ import { SUPABASE } from "../scripts/config.js";
 import { mergeContent } from "../scripts/data.js";
 import { DEFAULT_CONTENT } from "../content/defaults.js";
 import { h, icon, toast, confirmBox } from "../admin/ui.js";
-import { departures, boardingPlaces, samePlace, saleTimeClosed, freeIn, fareOf, ticketTimes, money, short, docPretty, placeOf, mapSeats, mapFloors, seatPos, seatState, bestSeatsMap, freeInMap } from "./model.js";
+import { departures, boardingPlaces, samePlace, saleTimeClosed, freeIn, fareOf, ticketTimes, money, short, docPretty, placeOf, mapSeats, mapFloors, seatPos, seatState, freeInMap } from "./model.js";
 import { printTickets, qrSvg, setPaper } from "./ticket.js";
+import { printCashReport } from "./cash-report.js";
 import * as off from "./offline.js";
 import { blockReasonField } from "./block-reason.js";
 
@@ -58,7 +59,7 @@ setPaper(EQ.paper);
 // ---------------------------------------------------------------- estado
 const S = { me: null, content: null, cfg: {}, date: todayJ(), deps: [], info: new Map(), sel: null, tab: "vender", mp: false, loading: false, caja: null, discounts: [], offline: false, pkg: null, board: "" };
 let draft = null;
-const newDraft = (dep) => ({ key: dep.key, to: dep.dests.at(-1).idx, n: 1, seats: [], manual: false, people: [], price: "", method: "efectivo", received: "", ref: "", mode: "vender", blockSel: [], releaseSel: [], reason: "", discount: null });
+const newDraft = (dep) => ({ key: dep.key, to: dep.dests.at(-1).idx, n: 0, seats: [], manual: true, people: [], price: "", method: "efectivo", received: "", ref: "", mode: "vender", blockSel: [], releaseSel: [], reason: "", discount: null });
 
 // ---------------------------------------------------------------- entrar
 function loginScreen(msg = "") {
@@ -111,8 +112,9 @@ async function boot() {
 
 // ---------------------------------------------------------------- abrir caja
 async function openCajaScreen(msg = "") {
-  let wins = [];
+  let wins = [], previous = [];
   try { wins = (await rpc("bol_windows_list")).filter((w) => w.active); } catch (e) { msg = why(e); }
+  try { previous = (await rpc("bol_cash_list", { p_user: S.me.user_id })).filter(x => !x.open); } catch { /* Abrir una caja no depende del historial. */ }
   const mine = S.me.admin ? wins : wins.filter((w) => w.users.some((u) => u.user_id === S.me.user_id));
   const sel = h("select", { id: "win" }, ...mine.map((w) => h("option", { value: w.id }, `${w.name} · ${w.boleteria}`)));
   const float = h("input", { id: "float", inputmode: "numeric", placeholder: "$ 0", value: "" });
@@ -129,7 +131,8 @@ async function openCajaScreen(msg = "") {
   app.replaceChildren(h("main", { class: "bol-entry" },
     h("section", { class: "bol-entry__art" }, h("img", { src: "/img/logo-panamericano-vector.svg", alt: "Panamericano de Jujuy S.A." }), h("h1", {}, "Hola, " + (S.me.name || "")),
       h("p", {}, "Cada turno tiene su propia caja. Sin caja abierta no se puede vender, bloquear asientos ni pedir descuentos.")),
-    h("section", { class: "bol-entry__form" }, h("h2", {}, "Abrí tu caja"), form)));
+    h("section", { class: "bol-entry__form" }, h("h2", {}, "Abrí tu caja"), form,
+      previous.length ? h("details", { class: "prev" }, h("summary", {}, "Reimprimir cierres anteriores"), ...previous.map(x => h("div", { class: "prev__report" }, h("p", {}, `${x.window} · ${dm(x.opened_at)} ${hm(x.opened_at)} → ${dm(x.closed_at)} ${hm(x.closed_at)}`), h("button", { class: "btn btn--ghost btn--sm", type: "button", onclick: () => printCashSession(x.id) }, "Imprimir informe completo")))) : null)));
 }
 
 // ---------------------------------------------------------------- armado
@@ -179,11 +182,11 @@ async function loadDeps(quiet = false) {
   setText(els.status, `Actualizado ${hm(new Date())}`);
   if (S.sel && !S.deps.some((d) => d.key === S.sel)) { S.sel = null; draft = null; }
   if (!S.sel && S.deps.length) selectDep((S.deps.find((dep) => !notForSaleNow(dep)) || S.deps[0]).key, false);
-  // si el asiento elegido se ocupó en otro lado mientras tanto, se avisa y se propone otro
+  // Si un asiento se ocupa, se desmarca solamente ese asiento; nunca elegir otro sin el boletero.
   if (draft) {
     const dep = S.deps.find((d) => d.key === draft.key), taken = S.info.get(draft.key)?.taken || [];
     const lost = dep ? draft.seats.filter((s) => !freeIn(taken, s, dep.idx, draft.to)) : [];
-    if (lost.length) { toast(`El asiento ${lost.join(", ")} se ocupó en otro lado. Te propongo otro.`, "err", 5000); draft.manual = false; draft.seats = []; draft.discount = null; }
+    if (lost.length) { toast(`El asiento ${lost.join(", ")} se ocupó en otro lado. Elegí otro manualmente.`, "err", 5000); draft.seats = draft.seats.filter(s => !lost.includes(s)); draft.n = draft.seats.length; draft.discount = null; }
   }
   render();
 }
@@ -278,7 +281,7 @@ function renderSale() {
   if (!dep || !draft) { els.sale.replaceChildren(h("div", { class: "empty" }, h("strong", {}, "Elegí una salida de la lista."))); return; }
   const info = S.info.get(dep.key) || { taken: [], closed: false, map: { status: "pendiente", seats: [], floors: [], reason: "Cargando…" } };
   const map = info.map, a = dep.idx, b = draft.to;
-  if (draft.mode === "vender" && !draft.manual) draft.seats = bestSeatsMap(map, info.taken, a, b, draft.n);
+  // No se proponen asientos al abrir una salida. Se eligen únicamente tocando el plano.
   const fare = fareOf(dep.route, a, b);
   const unit = fare ?? num(draft.price);
   const free = freeInMap(map, info.taken, a, b).length;
@@ -307,13 +310,11 @@ function renderSale() {
   // destino (con solo directos, el único es la terminal de destino)
   const dests = h("div", { class: "dests", role: "radiogroup", "aria-label": "Destino" }, ...dep.dests.map((d) => {
     const f = fareOf(dep.route, a, d.idx);
-    return h("button", { type: "button", role: "radio", "aria-checked": String(d.idx === b), class: d.idx === b ? "is-on" : "", onclick: () => { draft.to = d.idx; draft.manual = false; draft.discount = null; renderSale(); } },
+    return h("button", { type: "button", role: "radio", "aria-checked": String(d.idx === b), class: d.idx === b ? "is-on" : "", onclick: () => { if (draft.to !== d.idx) { draft.to = d.idx; draft.seats = []; draft.people = []; draft.n = 0; draft.discount = null; } renderSale(); } },
       h("strong", {}, short(d.name)), h("small", {}, [d.arrive ? `llega ${d.arrive.time}` : "", f != null ? money(f) : "sin tarifa publicada"].filter(Boolean).join(" · ")));
   }));
 
-  const setN = (n) => { draft.n = Math.max(1, Math.min(Math.max(free, 1), n)); draft.manual = false; draft.discount = null; renderSale(); };
-  const qty = h("div", { class: "qty" }, h("span", {}, "Pasajeros"),
-    h("button", { type: "button", "aria-label": "Uno menos", onclick: () => setN(draft.n - 1) }, "−"), h("b", { "aria-live": "polite" }, String(draft.n)), h("button", { type: "button", "aria-label": "Uno más", onclick: () => setN(draft.n + 1) }, "+"));
+  const qty = h("div", { class: "qty" }, h("span", {}, "Asientos elegidos"), h("b", { "aria-live": "polite" }, String(draft.seats.length)), h("small", {}, "Tocá los asientos libres del plano."));
 
   // plano real del coche: pisos, ventanilla/pasillo y el estado de cada asiento en este tramo
   const seatBtn = (s) => {
@@ -324,7 +325,7 @@ function renderSale() {
     let on, disabled, click;
     if (draft.mode === "vender") {
       on = draft.seats.includes(st); disabled = state !== "libre";
-      click = () => { draft.manual = true; draft.discount = null; draft.seats = on ? draft.seats.filter((x) => x !== st) : [...draft.seats, st]; draft.n = Math.max(1, draft.seats.length); renderSale(); };
+      click = () => { draft.manual = true; draft.discount = null; draft.seats = on ? draft.seats.filter((x) => x !== st) : [...draft.seats, st]; draft.n = draft.seats.length; renderSale(); };
     } else if (state === "libre") {
       on = draft.blockSel.includes(st); disabled = false;
       click = () => { draft.blockSel = on ? draft.blockSel.filter((x) => x !== st) : [...draft.blockSel, st]; renderSale(); };
@@ -592,30 +593,32 @@ async function loadCaja() {
   const closeBtn = h("button", { type: "button", class: "btn btn--primary", onclick: async () => {
     if (!counted.value) { toast("Escribí cuánto efectivo contaste.", "err"); return; }
     if (!(await confirmBox(`Cerrar la caja con ${money(num(counted.value))} contados. Después no se puede vender con esta caja.`, "Cerrar caja", "Volver"))) return;
-    try { const x = await rpc("bol_cash_close", { p_counted: num(counted.value), p_note: note.value }); toast(`Caja cerrada. Diferencia: ${money(x.difference)}.`, "ok", 6000); S.caja = null; printClose(x); openCajaScreen(); }
-    catch (e) { toast(why(e), "err", 7000); }
+    closeBtn.disabled = true;
+    let x;
+    try { x = await rpc("bol_cash_close", { p_counted: num(counted.value), p_note: note.value }); }
+    catch (e) { toast(why(e), "err", 7000); closeBtn.disabled = false; return; }
+    toast(`Caja cerrada. Diferencia: ${money(x.difference)}.`, "ok", 6000); S.caja = null;
+    await printCashSession(x.id); await openCajaScreen();
   } }, "Cerrar mi caja");
   els.caja.replaceChildren(
     h("header", { class: "caja__head" }, h("div", {}, h("h1", {}, "Mi caja"), h("p", { class: "hint" }, `${c.window} · ${c.user} · abierta ${dayLabel(new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(new Date(c.opened_at)))} a las ${hm(c.opened_at)}`)),
-      h("button", { type: "button", class: "btn btn--ghost", onclick: () => window.print() }, icon("descargar", 16), "Imprimir")),
+      h("button", { type: "button", class: "btn btn--ghost", onclick: () => printCashSession(c.id) }, icon("descargar", 16), "Imprimir informe completo")),
     cajaKpis(c), byMethod(c.totals),
     h("div", { class: "closebox" }, h("p", { class: "lbl" }, "Cierre del turno"),
       h("label", { class: "recv" }, h("span", {}, "Efectivo contado"), counted, h("span", {}, "Diferencia"), diff), note, closeBtn,
       h("p", { class: "hint" }, "Se cierra tu caja, no la de los demás. Una caja cerrada se puede consultar pero no recibe ventas: para seguir vendiendo, abrí otra.")),
     h("p", { class: "lbl" }, "Boletos de esta caja"), ticketTable(c.tickets, false),
-    list.length > 1 ? h("details", { class: "prev" }, h("summary", {}, "Mis cajas anteriores"), h("div", { class: "tbl" }, h("table", {}, h("thead", {}, h("tr", {}, ...["Ventanilla", "Abrió", "Cerró", "Esperado", "Contado", "Diferencia"].map((x) => h("th", {}, x)))),
+    list.length > 1 ? h("details", { class: "prev" }, h("summary", {}, "Mis cajas anteriores"), h("div", { class: "tbl" }, h("table", {}, h("thead", {}, h("tr", {}, ...["Ventanilla", "Abrió", "Cerró", "Esperado", "Contado", "Diferencia", "Informe"].map((x) => h("th", {}, x)))),
       h("tbody", {}, ...list.filter((x) => !x.open).map((x) => h("tr", {}, h("td", {}, x.window), h("td", {}, `${dm(x.opened_at)} ${hm(x.opened_at)}`), h("td", {}, `${dm(x.closed_at)} ${hm(x.closed_at)}`),
-        h("td", { class: "num" }, money(x.expected_cash)), h("td", { class: "num" }, money(x.counted_cash)), h("td", { class: "num" }, money(x.difference)))))))) : null);
+        h("td", { class: "num" }, money(x.expected_cash)), h("td", { class: "num" }, money(x.counted_cash)), h("td", { class: "num" }, money(x.difference)), h("td", {}, h("button", { class: "btn btn--ghost btn--sm", type: "button", onclick: () => printCashSession(x.id) }, "Imprimir")))))))) : null);
 }
-function printClose(x) {
-  const t = x.totals || {};
-  const w = h("article", { class: "tk" }, h("p", { class: "tk__route" }, "Cierre de caja"), h("p", {}, `${x.window} · ${x.user}`), h("p", {}, `Abrió ${dm(x.opened_at)} ${hm(x.opened_at)} · cerró ${dm(x.closed_at)} ${hm(x.closed_at)}`),
-    h("p", {}, `Boletos ${t.tickets} · anulados ${t.voided} · descuentos ${money(t.discounts?.amount || 0)}`),
-    ...Object.entries(t.by_method || {}).map(([m, v]) => h("p", {}, `${METHOD[m] || m}: ${money(v.neto)}`)),
-    h("p", {}, `Fondo ${money(x.opening_float)} · esperado ${money(x.expected_cash)}`), h("p", {}, h("b", {}, `Contado ${money(x.counted_cash)} · diferencia ${money(x.difference)}`)));
-  let area = document.getElementById("print-area"); if (!area) { area = h("div", { id: "print-area" }); document.body.append(area); }
-  area.replaceChildren(w); document.body.classList.add("is-printing");
-  try { window.print(); } catch { /* sin impresora: el cierre queda en la base */ } finally { setTimeout(() => document.body.classList.remove("is-printing"), 400); }
+async function printCashSession(id) {
+  try {
+    const detail = await rpc("bol_cash_detail", { p_session: id });
+    await printCashReport(detail, EQ.paper);
+  } catch (e) {
+    toast("No se pudo imprimir el informe completo. La caja no se vuelve a cerrar: podés consultar y reimprimir desde Cajas anteriores.", "err", 9000);
+  }
 }
 
 // ---------------------------------------------------------------- historial
