@@ -318,61 +318,11 @@
 .cash-format{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px}
 .cash-format select{max-width:100%;padding:6px;border:1px solid var(--rule-2);border-radius:6px;background:#fff;color:#222}
 
-/* El mostrador usa el alto completo. Para grupos grandes solo se desplazan
-   los paneles de asientos/pasajeros, nunca se pierde el botón de cobro. */
+/* Botón de pantalla completa sin cambiar el diseño del mostrador. */
 .top__full{border:1px solid #eee7;border-radius:6px;padding:6px 8px;color:#fff;font-size:12px;white-space:nowrap}
 .disc select{min-height:34px;padding:4px 8px;background:white;border:1px solid var(--rule-2);border-radius:6px;font:inherit;color:var(--ink)}
 .disc[open]>input,.disc[open]>select,.disc[open]>.btn,.disc[open]>p,.disc[open]>small{display:block;width:100%;margin-top:6px}
-@media screen and (min-width:1024px){
- .erp.bol.bol--counter{height:100dvh;overflow:hidden;min-height:0}
- .erp.bol.bol--counter .top{position:relative;flex:0 0 auto;gap:12px;padding:6px 12px;min-height:58px}
- .erp.bol.bol--counter .top__logo{height:36px}.erp.bol.bol--counter .top__me{gap:8px}.erp.bol.bol--counter .tabs2{margin-left:0}
- .erp.bol.bol--counter .tabs2 button{min-height:34px;padding:0 9px;gap:5px;font-size:12px}
- .erp.bol.bol--counter .top__st{display:none}
- .erp.bol.bol--counter .bol__main{min-height:0;grid-template-columns:minmax(250px,24%) minmax(0,1fr);gap:10px;padding:10px;align-items:stretch;overflow:hidden}
- .erp.bol.bol--counter .board{position:static;max-height:none;min-height:0}
- .erp.bol.bol--counter .board__head{padding:10px 12px}
- .erp.bol.bol--counter .dep{padding:9px 8px;gap:7px;grid-template-columns:52px minmax(0,1fr) auto}
- .erp.bol.bol--counter .dep__t{font-size:22px}
- .erp.bol.bol--counter .sale{min-height:0;display:flex;flex-direction:column;padding:12px;overflow:hidden}
- .erp.bol.bol--counter .sale__head{flex:0 0 auto;padding-bottom:8px}
- .erp.bol.bol--counter .sale__head h2{font-size:clamp(22px,2.5vw,31px)}
- .erp.bol.bol--counter .sale__form{display:flex;flex-direction:column;flex:1;min-height:0}
- .erp.bol.bol--counter .sale__cols{grid-template-columns:minmax(0,1fr) minmax(265px,1fr);gap:14px;margin-top:10px;flex:1;min-height:0}
- .erp.bol.bol--counter .sale__left{min-height:0;overflow:auto;padding-right:4px;scrollbar-width:thin}
- .erp.bol.bol--counter .sale__right{display:flex;flex-direction:column;min-height:0}
- .erp.bol.bol--counter .sale__right-content{min-height:0;overflow:auto;padding-right:4px;scrollbar-width:thin}
- .erp.bol.bol--counter .sale__right .go{flex:none;margin-top:auto;min-height:44px}
- .erp.bol.bol--counter .sale__right .kbd{font-size:11px}
- .erp.bol.bol--counter .modes{margin-bottom:8px}.erp.bol.bol--counter .pay button{min-height:32px;font-size:12px}
- .erp.bol.bol--counter .dests{gap:4px}.erp.bol.bol--counter .dests button{min-height:35px;padding:4px 8px}.erp.bol.bol--counter .dests button strong{font-size:13px}.erp.bol.bol--counter .dests button small{font-size:11px}
- .erp.bol.bol--counter .qty{margin:7px 0;gap:6px}.erp.bol.bol--counter .qty b{font-size:18px}
- .erp.bol.bol--counter .planwrap{gap:5px}.erp.bol.bol--counter .plan{gap:2px;padding:5px 8px;border-radius:10px;width:max-content;max-width:100%}
- .erp.bol.bol--counter .plan__front{padding-bottom:2px;margin:0}.erp.bol.bol--counter .plan__row{gap:4px}.erp.bol.bol--counter .plan__gap{width:12px}
- .erp.bol.bol--counter .seat{width:32px;height:27px;font-size:12px;border-radius:5px}
- .erp.bol.bol--counter .legend{margin-top:5px;gap:4px 6px;font-size:10.5px}
- .erp.bol.bol--counter .pax{max-height:clamp(80px,23dvh,220px);overflow:auto;scrollbar-width:thin}
- .erp.bol.bol--counter .pax__row{margin-top:4px;gap:5px;grid-template-columns:28px minmax(0,1.4fr) minmax(0,1fr)}
- .erp.bol.bol--counter .pax__row input,.erp.bol.bol--counter .pax__seat,.erp.bol.bol--counter .recv input{min-height:32px;height:32px;font-size:12px;padding:3px 6px}
- .erp.bol.bol--counter .price{margin-top:8px;padding:7px 0}.erp.bol.bol--counter .price b{font-size:24px}
- .erp.bol.bol--counter .disc{margin-top:7px;padding:7px 9px}.erp.bol.bol--counter .disc input{min-height:33px}
- .erp.bol.bol--counter .sale__right .lbl{margin-top:9px}
- .erp.bol.bol--counter .recv{margin-top:8px;gap:5px}
-}
-@media screen and (min-width:1024px) and (max-width:1250px){.erp.bol.bol--counter .top__me>span{display:none}.erp.bol.bol--counter .top{gap:8px}}
-
+@media screen and (min-width:861px) and (max-width:1350px){.erp.bol .top__st{display:none}.erp.bol .top{gap:12px}.erp.bol .top__me{gap:8px}}
 .board-cash-note{font-size:11px;font-weight:700;color:#5b4631;margin:4px 0;line-height:1.25}
 .coach-warning{border-left:3px solid #b17b18;padding-left:6px;color:#6c4713!important}
 
-.plan__rows{display:flex;flex-direction:column;gap:6px}
-@media screen and (min-width:1024px){
- .erp.bol.bol--counter .sale__left{container-type:inline-size}
- .erp.bol.bol--counter .plan{max-width:100%;overflow:auto;align-items:stretch}
- .erp.bol.bol--counter .plan__front{text-align:left;letter-spacing:.04em}
- .erp.bol.bol--counter .plan__front::after{content:" ←"}
- .erp.bol.bol--counter .plan__rows{flex-direction:row;gap:2px}
- .erp.bol.bol--counter .plan__row{flex-direction:column;gap:2px;flex:0 0 auto}
- .erp.bol.bol--counter .plan__gap{height:10px;width:auto}
- .erp.bol.bol--counter .seat{width:clamp(19px,5.6cqw,28px);height:27px;font-size:11px;flex:none}
- .erp.bol.bol--counter .seat__pos{font-size:7px;right:2px;top:1px}
-}

@@ -246,7 +246,6 @@ function selectDep(key, doRender = true) {
 function render() {
   if (!els.list) return;
   els.tabs.querySelectorAll("button").forEach((b) => { const on = b.dataset.t === S.tab; b.classList.toggle("is-on", on); b.setAttribute("aria-selected", String(on)); });
-  document.querySelector(".erp.bol")?.classList.toggle("bol--counter",S.tab==="vender");
   els.sale.hidden = S.tab !== "vender"; els.caja.hidden = S.tab !== "caja"; els.hist.hidden = S.tab !== "historial"; els.equipo.hidden = S.tab !== "equipo";
   document.querySelector(".board").hidden = S.tab !== "vender";
   renderDays(); renderList();
@@ -376,7 +375,7 @@ function renderSale() {
     map.status === "provisorio" ? h("p", { class: "hint coach-warning" }, "Sin coche asignado · plano PROVISORIO. Confirmar interno en Gestión → Coches y diagramación.") : h("p", { class: "hint" }, `Coche ${map.coach} · ${map.capacity} asientos${floors.length > 1 ? " · dos pisos" : ""}`),
     ...floors.map((f) => h("div", { class: "plan", role: "group", "aria-label": f.name ? `Asientos · ${f.name}` : "Asientos" },
       h("span", { class: "plan__front" }, f.name ? `${f.name} · frente` : "Frente"),
-      h("div",{class:"plan__rows"},...f.rows.map((row) => h("div", { class: "plan__row" }, ...row.map(seatBtn)))))));
+      ...f.rows.map((row) => h("div", { class: "plan__row" }, ...row.map(seatBtn))))));
   const legend = h("p", { class: "legend" }, h("i", { class: "sw sw--free" }), "libre", h("i", { class: "sw sw--on" }), "elegido", h("i", { class: "sw sw--taken" }), "vendido o reservado",
     h("i", { class: "sw sw--block" }), "bloqueado", h("i", { class: "sw sw--cont" }), "apartado sin internet", h("span", { class: "legend__pos" }, "V ventanilla · P pasillo"));
 
@@ -444,7 +443,7 @@ function renderSale() {
   const form = h("form", { class: "sale__form", onsubmit: (e) => { e.preventDefault(); sell(dep); } },
     h("div", { class: "sale__cols" },
       h("div", { class: "sale__left" }, modes, h("p", { class: "lbl" }, "Hasta dónde viaja"), dests, qty, plan, legend),
-      h("div", { class: "sale__right" }, h("div",{class:"sale__right-content"},pax, price, discBox, h("p", { class: "lbl" }, "Cómo paga"), pay, extra), go,
+      h("div", { class: "sale__right" }, pax, price, discBox, h("p", { class: "lbl" }, "Cómo paga"), pay, extra, go,
         h("p", { class: "hint kbd" }, "Primero se guarda y se cobra la venta; después se imprime el boleto (si no sale, se reimprime desde el comprobante o el historial)."))));
   replaceSale(head, form);
 }
