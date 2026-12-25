@@ -378,3 +378,8 @@ b.neg{color:#b81812}
 .coach-preview-seat{min-width:30px;min-height:28px;border:1px solid #a69c88;border-radius:5px;background:white;color:#222;font-size:12px;display:flex;align-items:center;justify-content:center;gap:2px}
 .coach-preview-seat small{font-size:8px;color:#555}
 .coach-preview-gap{width:15px}
+
+.disc-push-settings{display:grid;gap:6px;padding:10px;margin:10px 0;border:1px solid #a69c88;border-radius:8px;background:#fff8e8}
+.disc-push-settings p{margin:0;font-size:13px;line-height:1.4}
+.disc-push-settings .btn{width:100%;min-width:0;white-space:normal;justify-content:center;text-align:center}
+.disc-push-settings .btn[hidden],.disc-inbox>.btn[hidden]{display:none}

@@ -91,6 +91,10 @@
       ]
     },
     {
+      "source": "/sw-gestion-notificaciones.js",
+      "headers": [{"key": "Cache-Control", "value": "no-cache"}]
+    },
+    {
       "source": "/sw-boleteria.js",
       "headers": [
         {

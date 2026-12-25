@@ -132,7 +132,7 @@ function shell() {
   discountInbox?.stop();discountInbox=null;
   if(me.can("boleteria.descuentos")) discountInbox=createDiscountInbox({
     rpc:async(fn,args)=>{const {data,error}=await sb.rpc(fn,args);if(error)throw error;return data;},
-    errorText:plainErr,openDetails:()=>ctx.go("descuentos"),onPending:rows=>{discPending=rows;badges();}
+    errorText:plainErr,backgroundPush:true,openDetails:()=>ctx.go("descuentos"),onPending:rows=>{discPending=rows;badges();}
   });
   main = h("main", { class: "main main--erp", id: "main", tabindex: "-1" });
   navEl = h("nav", { class: "side__nav", "aria-label": "Secciones" });
@@ -149,7 +149,7 @@ function shell() {
       h("div", { class: "side__foot" }, h("small", {}, me.name && me.name !== user.email ? h("strong", { class: "block" }, me.name) : null, user.email),
         me.apps?.web && h("a", { class: "link", href: "/admin" }, icon("external", 16), "Editar la web"),
         me.apps?.boleteria && h("a", { class: "link", href: "/boleteria" }, icon("external", 16), "Ir a Boletería"),
-        h("button", { type: "button", class: "link", onclick: async () => { await signOut(); user = null; clearInterval(timer); clearInterval(fleetTimer); discountInbox?.stop(); discountInbox=null; discPending=[]; fleet.clear(); await boot(); } }, icon("logout", 17), "Cerrar sesión"))));
+        h("button", { type: "button", class: "link", onclick: async () => { await discountInbox?.revokeDeviceNotices(); await signOut(); user = null; clearInterval(timer); clearInterval(fleetTimer); discountInbox?.stop(); discountInbox=null; discPending=[]; fleet.clear(); await boot(); } }, icon("logout", 17), "Cerrar sesión"))));
   app.replaceChildren(h("div", { class: "layout erp" }, h("a", { class: "skip", href: "#main" }, "Saltar al contenido"), sideEl,
     h("div", { class: "content" }, h("header", { class: "top top--erp" }, discountInbox?.button, stampEl, refreshBtn), main)));
   badges(); stamp();

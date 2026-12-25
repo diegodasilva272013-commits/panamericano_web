@@ -2,6 +2,7 @@
 // Los avisos del dispositivo funcionan mientras la aplicación puede consultar.
 // No se presenta este mecanismo como Web Push con la aplicación cerrada.
 import { h, toast } from "../admin/ui.js";
+import { createDiscountPush } from "./discount-push.js";
 export const moneyExact=n=> "$ "+Number(n).toLocaleString("es-AR",{maximumFractionDigits:2,minimumFractionDigits:Number(n)%1?2:0});
 export function discountQuote(d) {
   const original=Number(d.original_total), price=Number(d.requested_price), pax=Number(d.pax);
@@ -32,12 +33,19 @@ export async function notifyDiscount(d) {
     if(reg?.active) await reg.showNotification("Panamericano · Descuento pendiente",{body:discountMessage(d),tag:"pan-discount-"+d.id,icon:"/img/logo-panamericano-vector.svg",data:{url:scope==="/erp"?"/erp#/descuentos":"/boleteria"}});
   } catch { /* El aviso interno sigue disponible. */ }
 }
-export function createDiscountInbox({rpc, errorText, openDetails, onDecision, onPending}) {
+export function createDiscountInbox({rpc, errorText, openDetails, onDecision, onPending, backgroundPush=false}) {
   let stopped=false,inflight=false,known=null,list=[],failed=false,busy=false;
   const button=h("button",{type:"button",class:"disc-inbox-button",onclick:()=>open()},"Descuentos");
-  const notices=h("button",{type:"button",class:"btn btn--ghost btn--sm",onclick:enableDiscountNotices},"Activar avisos del dispositivo");
+  const notices=h("button",{type:"button",class:"btn btn--ghost btn--sm",onclick:enableDiscountNotices},backgroundPush?"Avisos con el sistema abierto":"Activar avisos del dispositivo");
+  let pushKind="working";
+  const pushStatus=h("p",{role:"status",class:"hint"},"Comprobando avisos con la aplicación cerrada…");
+  const pushOn=h("button",{type:"button",class:"btn btn--ghost btn--sm",disabled:true,onclick:()=>pushKind==="unavailable"?push?.refresh():push?.activate()},"Activar avisos con la app cerrada");
+  const pushOff=h("button",{type:"button",class:"btn btn--ghost btn--sm",hidden:true,onclick:async()=>{if(await push?.revoke())toast("Avisos de este dispositivo desactivados.","ok");else toast("No pudimos desactivar los avisos. Volvé a intentar.","err");}},"Desactivar avisos de este dispositivo");
+  const descriptions={ready:"Podés recibir avisos aunque cierres Gestión.",active:"Avisos con la app cerrada activados en este dispositivo.",working:"Configurando avisos…",disabled:"Los avisos con la app cerrada todavía no están habilitados.",unavailable:"No pudimos comprobar los avisos cerrados. Los internos siguen funcionando.",denied:"Permiso de notificaciones no habilitado. Revisá los ajustes del dispositivo.",install:"En iPhone/iPad, agregá Gestión a la pantalla de inicio y abrila desde el ícono.",unsupported:"Este dispositivo no admite avisos cerrados."};
+  const push=backgroundPush?createDiscountPush({rpc,onState:({kind,active,busy})=>{pushKind=kind;pushStatus.textContent=descriptions[kind]||descriptions.unavailable;pushOn.textContent=kind==="unavailable"?"Comprobar avisos":"Activar avisos con la app cerrada";pushOn.disabled=busy||!["ready","unavailable"].includes(kind);pushOn.hidden=active;notices.hidden=active;pushOff.hidden=!active;pushOff.disabled=busy;}}):null;
+  const pushControls=backgroundPush?h("div",{class:"disc-push-settings"},pushStatus,pushOn,pushOff):null;
   const body=h("div",{class:"disc-inbox-list"});
-  const dialog=h("dialog",{class:"disc-inbox", "aria-label":"Solicitudes de descuentos"},h("header",{},h("h2",{},"Solicitudes de descuentos"),h("button",{type:"button",class:"btn btn--ghost btn--sm",onclick:()=>dialog.close()},"Cerrar")),h("p",{},"Solo Administración autoriza solicitudes de otras ventanillas. El descuento directo del administrador se hace desde su propia caja."),notices,body);
+  const dialog=h("dialog",{class:"disc-inbox", "aria-label":"Solicitudes de descuentos"},h("header",{},h("h2",{},"Solicitudes de descuentos"),h("button",{type:"button",class:"btn btn--ghost btn--sm",onclick:()=>dialog.close()},"Cerrar")),h("p",{},"Solo Administración autoriza solicitudes de otras ventanillas. El descuento directo del administrador se hace desde su propia caja."),notices,pushControls,body);
   const showError=()=>{button.textContent=failed?"Descuentos · sin conexión":`Descuentos${list.length?" ("+list.length+")":""}`;button.classList.toggle("has-pending",list.length>0);};
   function draw(){
     showError();if(!dialog.open)return;
@@ -65,15 +73,15 @@ export function createDiscountInbox({rpc, errorText, openDetails, onDecision, on
       if(!Array.isArray(rows))throw Error("Respuesta incompleta");
       const next=rows.filter(x=>x.status==="pendiente");
       const change=failed||JSON.stringify(next)!==JSON.stringify(list);
-      if(known){for(const d of next)if(!known.has(d.id)){toast(discountMessage(d),"ok",15000,{label:"Ver solicitud",run:open});notifyDiscount(d);}}
+      if(known){for(const d of next)if(!known.has(d.id)){toast(discountMessage(d),"ok",15000,{label:"Ver solicitud",run:open});if(!push?.isActive())notifyDiscount(d);}}
       else if(next.length)toast(`${next.length} solicitudes de descuentos pendientes.`,"ok",15000,{label:"Ver solicitudes",run:open});
       known=new Set(next.map(d=>d.id));list=next;failed=false;onPending?.(next);showError();if(change||force)draw();
     }catch(e){if(stopped)return;failed=true;list=[];onPending?.([]);showError();draw();}
     finally{inflight=false;}
   }
-  function open(){if(stopped)return;if(!dialog.isConnected)document.body.append(dialog);if(!dialog.open)dialog.showModal();draw();refresh(true);}
+  function open(){if(stopped)return;if(!dialog.isConnected)document.body.append(dialog);if(!dialog.open)dialog.showModal();push?.refresh();draw();refresh(true);}
   const interval=setInterval(()=>refresh(),5000);
   const visible=()=>{if(!document.hidden)refresh();};addEventListener("online",visible);document.addEventListener("visibilitychange",visible);
   refresh();
-  return {button,open,stop(){stopped=true;clearInterval(interval);removeEventListener("online",visible);document.removeEventListener("visibilitychange",visible);dialog.remove();}};
+  return {button,open,revokeDeviceNotices:()=>push?.revoke(),stop(){stopped=true;push?.stop();clearInterval(interval);removeEventListener("online",visible);document.removeEventListener("visibilitychange",visible);dialog.remove();}};
 }
