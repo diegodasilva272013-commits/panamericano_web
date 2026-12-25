@@ -1,4 +1,4 @@
-import { runsOn, passAt, lastIdx } from "../boleteria/model.js";
+import { runsOn, passAt, passMin, lastIdx, preOf } from "../boleteria/model.js";
 const norm=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," ");
 export const diagramService=r=>`${r.from} → ${r.to}`;
 export const diagramKey=(r,t)=>String(r.id)+"|"+String(t);
@@ -42,8 +42,12 @@ export function diagramOverlap(rows,day,entries){
  const intervals=[];
  for(const e of entries){
   const x=rows.find(r=>r.key===e.key);if(!x||!e.coach)continue;
-  const end=passAt(x.r,day,x.t,lastIdx(x.r));if(!end)continue;
-  intervals.push({...e,start:stamp(day,x.t),end:stamp(end.date,end.time)});
+  // Fecha real del último punto efectivamente servido; una parada "no entra" no es una llegada faltante.
+  let end=null;
+  for(let i=lastIdx(x.r);i>0;i--){const off=passMin(x.r,x.t,i);if(off==="no")continue;if(off==null||off<=0)break;end=passAt(x.r,day,x.t,i);break;}
+  if(!end)continue;
+  let pre=0;for(let i=1;i<=preOf(x.r).length;i++){const off=passMin(x.r,x.t,-i);if(typeof off==="number")pre=Math.min(pre,off);}
+  intervals.push({...e,start:stamp(day,x.t)+pre*60000,end:stamp(end.date,end.time)});
  }
  const out=[];
  for(let i=0;i<intervals.length;i++)for(let j=i+1;j<intervals.length;j++){

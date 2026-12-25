@@ -16,8 +16,16 @@ declare base timestamp; fin int; ini int:=0; n int; off int;
 begin
  if p_route is null or p_date is null or p_time is null or p_time !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' then return null; end if;
  base:=p_date+p_time::time;
- fin:=public.bol_offset(p_route,p_time,public.bol_last_idx(p_route));
- if fin is null or fin<=0 then return null; end if;
+ -- Algunas salidas terminan antes de la última parada del recorrido general.
+ -- Saltar únicamente las paradas explícitamente "no entra" (-1), nunca una llegada desconocida.
+ n:=public.bol_last_idx(p_route);
+ if n>0 then for i in reverse n..1 loop
+  off:=public.bol_offset(p_route,p_time,i);
+  if off=-1 then continue; end if;
+  if off is null or off<=0 then return null; end if;
+  fin:=off;exit;
+ end loop;end if;
+ if fin is null then return null;end if;
  n:=public.bol_pre_count(p_route);
  if n>0 then for i in 1..n loop
   off:=public.bol_offset(p_route,p_time,-i);

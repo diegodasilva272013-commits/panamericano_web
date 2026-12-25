@@ -48,6 +48,14 @@ assert.equal((await call(D,'trip_assignments_list',{p_from:day,p_to:day,p_all:tr
 await assert.rejects(call(A,'trip_assign',{p_route:'b',p_date:next,p_time:'00:15',p_coach:'QA48',p_driver:'',p_guard:'',p_message:'',p_force:true}),/DIAGRAMA/);
 const span=(await db.query("select public.pan_diagram_span(public.bol_route('b'),$1::date,'00:15')::text as span",[next])).rows[0].span;
 assert.match(span,/2027-01-14 23:15:00/);
+// Ruta general incluye una parada final que no todos los servicios realizan.
+// La llegada real conocida al punto anterior se usa, sin inventar viaje a la última parada.
+const skipped={from:'La Quiaca',to:'S. S. de Jujuy',stops:['San Salvador de Jujuy','Perico'],times:['03:00'],passes:{'03:00':{'San Salvador de Jujuy':'07:00',Perico:'no'}}};
+const endServed=(await db.query("select upper(public.pan_diagram_span($1::jsonb,$2::date,'03:00'))::text as hasta",[JSON.stringify(skipped),next])).rows[0].hasta;
+assert.equal(endServed,'2027-01-15 07:00:00');
+const unknown=JSON.parse(JSON.stringify(skipped));delete unknown.passes['03:00'].Perico;
+assert.equal((await db.query("select public.pan_diagram_span($1::jsonb,$2::date,'03:00') as span",[JSON.stringify(unknown),next])).rows[0].span,null);
+
 console.log('PASS: rol, calendario, mapas activos, personal, medianoche, previa, frontera, vigencia CAS, reintento, asiento vendido conservado, trigger relectura, calle legado bloqueada, historial.');
 const currentSite=async()=> (await db.query("select data from site_content where id='main'")).rows[0].data;
 const changedSite=async change=>{const site=await currentSite();change(site);return JSON.stringify(site);};
