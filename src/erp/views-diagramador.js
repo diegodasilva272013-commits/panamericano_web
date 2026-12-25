@@ -17,7 +17,8 @@ export function diagramador(ctx){
    const [coaches,current]=await Promise.all([rpc("coach_list"),rpc("trip_assignments_list",{p_from:day,p_to:day,p_all:false})]);
    if(disposed||id!==sequence)return;
    const data=ctx.data().content;
-   daily=dailyDiagram({routes:data.routes||[],day,coaches,current,rpc,can:ctx.can("servicios.diagrama"),why:plainErr,directOnly:!!data.booking?.directOnly,onSaved:all=>{if(all&&!disposed)load();}});
+   const why=e=>{const m=String(e?.message||e||"");return /^[A-Z_]+:/.test(m)?m.replace(/^[A-Z_]+:/,"").trim():plainErr(e);};
+   daily=dailyDiagram({routes:data.routes||[],day,coaches,current,rpc,can:ctx.can("servicios.diagrama"),why,directOnly:!!data.booking?.directOnly,onSaved:all=>{if(all&&!disposed)load();}});
    put(body,daily.el);
   }catch(e){if(!disposed&&id===sequence)put(body,h("p",{role:"alert"},plainErr(e)),h("button",{class:"btn",type:"button",onclick:load},"Reintentar"));}
  }

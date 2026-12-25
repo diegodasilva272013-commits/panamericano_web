@@ -257,6 +257,7 @@ export function coches(ctx) {
       { h: "Conflictos", c: (x) => (x.a?.conflicts_open ? chip(`${x.a.conflicts.length} para resolver`, "bad") : "—") }] })));
   }
   function assign(x) {
+    if(daily?.hasDraft()||daily?.isWorking()){toast("Hay cambios pendientes en el diagrama diario. Terminá o descartá ese borrador antes de editar el detalle.","err",8000);return;}
     const editDay = day;
     const coach = input({ label: "Número de coche", value: x.a?.coach || "", list: "coach-list", hint: "Elegí un interno activo con mapa validado. No se quitarán plazas ocupadas." });
     const dl = h("datalist", { id: "coach-list" }, ...list.map((c) => h("option", { value: c.number }, `${c.capacity} asientos${c.validated ? "" : " (sin validar)"}`)));
@@ -264,21 +265,29 @@ export function coches(ctx) {
     const msg = input({ label: "Mensaje del diagramador (pegalo tal cual)", long: true, rows: 3, value: x.a?.message || "", max: 2000 });
     const conflicts = x.a?.conflicts_open ? h("div", { class: "warn" }, `Conflictos abiertos: asientos ${x.a.conflicts.map((c) => c.seat).join(", ")}. Reubicá a esos pasajeros o bloqueos y anotá cómo se resolvió.`) : null;
     const res = input({ label: "Cómo se resolvió", max: 300 });
-    let saving=false;
-    const send = async () => {
+    let saving=false,stale=false;
+    const refresh=h("button",{type:"button",class:"btn btn--ghost",hidden:true,onclick:async()=>{
       if(saving)return;
-      saving=true;
+      if(await confirmBox("¿Descartar sólo esta edición y ver la asignación vigente?","Actualizar versión","Volver",{focusCancel:true})){dr.close();loadAsg();}
+    }},"Actualizar versión");
+    const saveButton=h("button",{type:"button",class:"btn btn--primary",onclick:()=>send()},"Guardar la asignación");
+    const send = async () => {
+      if(saving||stale)return;
+      saving=true;saveButton.disabled=true;
       try {
         const r = await rpc("trip_assign_checked", { p_route: x.r.id, p_date: editDay, p_time: x.t, p_coach: coach.get(), p_driver: driver.get(), p_guard: guard.get(), p_message: msg.get(), p_expected:x.a?.id||null });
         if(!r?.assignment?.coach_ok||r.assignment.conflicts_open)throw Error("No se pudo confirmar la asignación.");
         dr.close(); toast("Asignación guardada.", "ok", 6000); loadAsg();
-      } catch (e) { toast(why(e), "err", 8000); }
-      finally { saving=false; }
+      } catch (e) {
+        if(/^VERSION:/.test(String(e?.message||e))){stale=true;refresh.hidden=false;}
+        toast(why(e), "err", 8000);
+      }
+      finally { saving=false;saveButton.disabled=stale; }
     };
     const body = h("div", { class: "vstack" }, h("p", {}, h("strong", {}, `${routeName(ctx.data().content, x.r.id)} · ${fmtDay(day)} · ${x.t}`)), conflicts, coach.el, dl, h("div", { class: "grid2" }, driver.el, guard.el), msg.el,
       x.a?.conflicts_open ? res.el : null, x.a ? h("p", { class: "hint" }, `Última carga: ${x.a.loaded_by}, ${stamp(x.a.loaded_at)}.`) : null);
     const foot = [x.a?.conflicts_open ? h("button", { type: "button", class: "btn btn--ghost", onclick: async () => { try { await rpc("trip_assign_resolve", { p_id: x.a.id, p_note: res.get() }); dr.close(); toast("Conflicto resuelto.", "ok"); loadAsg(); } catch (e) { toast(why(e), "err"); } } }, "Marcar resuelto") : null,
-      h("button", { type: "button", class: "btn btn--primary", onclick: send }, "Guardar la asignación")];
+      refresh,saveButton];
     const dr = drawer({ title: "Asignar coche a la salida", sub: "Lo que informó el diagramador", body, foot });
   }
   load();

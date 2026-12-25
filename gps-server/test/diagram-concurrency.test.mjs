@@ -2,7 +2,7 @@ const {replica,SQL}=await import(process.env.PAN_PG_SOCKET?'./native-replica.mjs
 import {rpc} from './helpers.mjs';
 import assert from 'node:assert/strict';
 const db=await replica();
-for(const f of ['actualizar-2026-12-13-usuarios-y-permisos.sql','actualizar-2026-12-13b-auditoria.sql','actualizar-2026-12-14-boleteria-operacion.sql','actualizar-2026-12-15-coches-reales.sql','actualizar-2026-12-15-descuentos-libres.sql','actualizar-2026-12-15b-descuentos-sin-codigo.sql','actualizar-2026-12-15c-boleterias-venden-todo.sql','actualizar-2026-12-24-descuento-admin-directo.sql','actualizar-2026-12-24-medios-ventanilla.sql','actualizar-2026-12-24-comisiones-boleteria.sql','actualizar-2026-12-25-diagrama-concurrencia.sql','actualizar-2026-12-25-diagrama-concurrencia.sql']){try{await db.exec(SQL(f));}catch(e){console.error(f,e.message);throw e;}}
+for(const f of ['actualizar-2026-12-13-usuarios-y-permisos.sql','actualizar-2026-12-13b-auditoria.sql','actualizar-2026-12-14-boleteria-operacion.sql','actualizar-2026-12-15-coches-reales.sql','actualizar-2026-12-15-descuentos-libres.sql','actualizar-2026-12-15b-descuentos-sin-codigo.sql','actualizar-2026-12-15c-boleterias-venden-todo.sql','actualizar-2026-12-24-descuento-admin-directo.sql','actualizar-2026-12-24-medios-ventanilla.sql','actualizar-2026-12-24-comisiones-boleteria.sql','actualizar-2026-12-25-diagrama-concurrencia.sql','actualizar-2026-12-25-diagrama-concurrencia.sql','actualizar-2026-12-25-diagrama-calendario.sql','actualizar-2026-12-25-diagrama-calendario.sql']){try{await db.exec(SQL(f));}catch(e){console.error(f,e.message);throw e;}}
 const U=n=>'00000000-0000-0000-0000-'+String(n).padStart(12,'0'),A=U(1),D=U(2),B=U(3);
 await db.query("insert into auth.users(id,email) values($1,'admin@x'),($2,'diagramador@x'),($3,'otro@x')",[A,D,B]);
 await db.query("insert into admins(user_id,email) values($1,'admin@x')",[A]);
@@ -49,6 +49,34 @@ await assert.rejects(call(A,'trip_assign',{p_route:'b',p_date:next,p_time:'00:15
 const span=(await db.query("select public.pan_diagram_span(public.bol_route('b'),$1::date,'00:15')::text as span",[next])).rows[0].span;
 assert.match(span,/2027-01-14 23:15:00/);
 console.log('PASS: rol, calendario, mapas activos, personal, medianoche, previa, frontera, vigencia CAS, reintento, asiento vendido conservado, trigger relectura, calle legado bloqueada, historial.');
+const currentSite=async()=> (await db.query("select data from site_content where id='main'")).rows[0].data;
+const changedSite=async change=>{const site=await currentSite();change(site);return JSON.stringify(site);};
+const editSite=async change=>db.query("update site_content set data=$1 where id='main'",[await changedSite(change)]);
+await editSite(site=>{site.routes[0].fares={Destino:20000};});
+await assert.rejects(editSite(site=>{site.routes[0].minutes.Destino=300;}),/superpone/);
+assert.equal((await currentSite()).routes[0].minutes.Destino,240);
+await assert.rejects(editSite(site=>{site.routes[0].retired=['22:00'];}),/recursos asignados/);
+await assert.rejects(editSite(site=>{delete site.routes[0].minutes.Destino;}),/sin llegada/);
+const unassign=(route,date,time,id,reason='QA: cambio horario')=>call(D,'trip_unassign_checked',{p_route:route,p_date:date,p_time:time,p_expected:id,p_reason:reason});
+await assert.rejects(call(B,'trip_unassign_checked',{p_route:'b',p_date:next,p_time:'02:00',p_expected:two.assignment.id,p_reason:'QA'}),/PERMISO/);
+await assert.rejects(unassign('a',day,'22:00',update.assignment.id),/asientos ocupados/);
+await assert.rejects(unassign('b',next,'02:00',one.assignment.id),/VERSION/);
+const paused=await unassign('b',next,'02:00',two.assignment.id);
+assert.equal(paused.map.status,'pendiente');assert.deepEqual(paused.map.seats,[]);assert.equal(paused.assignment.coach_ok,false);
+assert((await unassign('b',next,'02:00',two.assignment.id)).already);
+await editSite(site=>{site.routes[0].minutes.Destino=300;site.routes[1].retired=['02:00'];});
+assert.equal((await currentSite()).routes[0].minutes.Destino,300);
+assert.equal((await db.query("select count(*)::int n from reservations")).rows[0].n,1);
+console.log('PASS: calendario compartido permite cambio no conflictivo, rechaza superposición, retirada o llegada faltante, pausa autorizada sin venta ni pérdida de reservas, CAS/reintento.');
+// Inicio real anterior al horario de origen, calculado sólo con reloj de la réplica.
+const clock=(await db.query("select to_char(jujuy_now()+interval '40 minutes','YYYY-MM-DD') d,to_char(jujuy_now()+interval '40 minutes','HH24:MI') t,to_char(jujuy_now()-interval '10 minutes','HH24:MI') pre")).rows[0];
+// Si la parada previa cae en la medianoche del día anterior, bol_offset la ubica por el servicio de origen.
+await editSite(site=>site.routes.push({id:'started',from:'Origen',to:'Destino',stops:['Destino'],pre:['Previa'],times:[clock.t],passes:{[clock.t]:{Previa:clock.pre}},minutes:{Destino:120}}));
+const started=await set('started',clock.d,clock.t,'QA36','Personal previamente en viaje QA');
+await assert.rejects(unassign('started',clock.d,clock.t,started.assignment.id),/paradas previas/);
+console.log('PASS: no se desasigna un coche ya en marcha desde una parada previa.');
+
+
 if(process.env.PAN_PG_SOCKET){
   const {Client}=await import('pg');
   const connect=async()=>{const c=new Client({host:process.env.PAN_PG_SOCKET,port:55439,user:'agent',database:'postgres'});await c.connect();return c;};
@@ -79,7 +107,27 @@ if(process.env.PAN_PG_SOCKET){
   const three=await assign(c1,p('b',testNext,'04:00','QA36','Concurrente2',''));
   finished=false;
   const sale=c2.query("insert into reservations(code,route_id,trip_date,trip_time,from_idx,to_idx,from_name,to_name,seat,passenger_name,status,source) values ('RACE-2','b',$1,'04:00',0,1,'Origen B','Destino B','44','QA','confirmada','boleteria')",[testNext]).then(()=>({ok:true}),e=>({ok:false,msg:e.message})).finally(()=>finished=true);
-  await sleep(350);assert(!finished);await c1.query('commit');const sr=await sale;assert(!sr.ok);assert.match(sr.msg,/COCHE/);await c2.query('rollback');await c1.end();await c2.end();
+  await sleep(350);assert(!finished);await c1.query('commit');const sr=await sale;assert(!sr.ok);assert.match(sr.msg,/COCHE/);await c2.query('rollback');
+  // El calendario y el escritor de asignaciones comparten el lock de site_content.
+  const calendarDay='2027-01-28',calendarNext='2027-01-29';
+  await set('b',calendarNext,'04:00','QA50','Guardia calendario QA');
+  const edited=await changedSite(site=>{site.routes[0].minutes.Destino=420;});
+  await role(c1);await c2.query("begin");
+  const ca=await assign(c1,p('a',calendarDay,'22:00','QA50','Guardia calendario QA',''));
+  finished=false;
+  const ce=c2.query("update site_content set data=$1 where id='main'",[edited]).then(()=>({ok:true}),e=>({ok:false,msg:e.message})).finally(()=>finished=true);
+  await sleep(350);assert(!finished);await c1.query('commit');const ceResult=await ce;assert(!ceResult.ok);assert.match(ceResult.msg,/superpone/);await c2.query('rollback');
+  assert.equal((await currentSite()).routes[0].minutes.Destino,300);
+  await unassign('a',calendarDay,'22:00',ca.rows[0].r.assignment.id);
+  await set('b','2027-02-03','04:00','QA36','Calendario primero QA');
+  await c1.query('begin');await role(c2);
+  await c1.query("update site_content set data=$1 where id='main'",[edited]);
+  finished=false;
+  const ca2=assign(c2,p('a','2027-02-02','22:00','QA36','Calendario primero QA','')).then(()=>({ok:true}),e=>({ok:false,msg:e.message})).finally(()=>finished=true);
+  await sleep(350);assert(!finished);await c1.query('commit');const caResult=await ca2;assert(!caResult.ok);assert.match(caResult.msg,/DIAGRAMA/);await c2.query('rollback');
+  assert.equal((await currentSite()).routes[0].minutes.Destino,420);
+  console.log('PASS native PG17: calendario espera asignación y rechaza superposición, asignación espera calendario y relee la duración nueva.');
+  await c1.end();await c2.end();
   console.log('PASS native PG17: 4 carreras reales esperaron locks: coche, CAS, reserva primero, asignación primero; sin pérdida de reservas.');
 }
 await db.close();

@@ -357,6 +357,8 @@ b.neg{color:#b81812}
 .diagram-trip strong{font-size:20px;line-height:1}
 .diagram-trip span{font-size:12px;font-weight:700;overflow-wrap:anywhere}
 .diagram-row small,.diagram-row-state{font-size:11px;overflow-wrap:anywhere}
+.diagram-row-state{display:flex;flex-direction:column;gap:5px;min-width:0}
+.diagram-row-state .btn{width:100%;white-space:normal;overflow-wrap:anywhere;justify-content:center;padding:6px;line-height:1.2}
 .diagram-field>span{font-size:11px;font-weight:700}
 .diagram-field input,.diagram-field select,.diagram-daily textarea{max-width:100%;width:100%;box-sizing:border-box;min-height:36px;border:1px solid #aaa;border-radius:6px;padding:5px;background:#fff;color:#222;font:inherit;font-size:12px}
 .diagram-daily textarea{margin:6px 0}

@@ -52,16 +52,23 @@ export async function fetchStamp() {
 export const withDefaults = (remote) => mergeContent(structuredClone(DEFAULT_CONTENT), remote || {});
 
 // expectedAt: la versión que cargaste. Si otra persona publicó después, la base no escribe y se avisa (code CONFLICT).
+// Conflictos de diagramación provienen de una validación explícita de la base: mostrar el paso
+// para resolverlos, no convertirlos en error genérico ni volver a intentar la publicación.
+const contentSaveError = (error) => {
+  const message=String(error?.message||"");
+  if(error?.code==="P0001"&&message.startsWith("DIAGRAMA:"))return Object.assign(new Error(message.slice(9).trim()),{code:"DIAGRAMA"});
+  return new Error("No se pudo guardar: "+message);
+};
 export async function saveContent(data, userId, expectedAt) {
   const at = new Date().toISOString();
   if (expectedAt) {
     const { data: rows, error: e1 } = await sb.from("site_content").update({ data, updated_by: userId, updated_at: at }).eq("id", "main").eq("updated_at", expectedAt).select("updated_at");
-    if (e1) throw new Error("No se pudo guardar: " + e1.message);
+    if (e1) throw contentSaveError(e1);
     if (!rows?.length) { const c = new Error("Otra persona publicó antes."); c.code = "CONFLICT"; throw c; }
     return at;
   }
   const { error } = await sb.from("site_content").upsert({ id: "main", data, updated_by: userId, updated_at: at }, { onConflict: "id" });
-  if (error) throw new Error("No se pudo guardar: " + error.message);
+  if (error) throw contentSaveError(error);
   return at; // la hora exacta que quedó guardada (sirve para detectar si otra persona publicó antes)
 }
 
