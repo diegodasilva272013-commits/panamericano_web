@@ -257,24 +257,28 @@ export function coches(ctx) {
       { h: "Conflictos", c: (x) => (x.a?.conflicts_open ? chip(`${x.a.conflicts.length} para resolver`, "bad") : "—") }] })));
   }
   function assign(x) {
-    const coach = input({ label: "Número de coche", value: x.a?.coach || "", list: "coach-list", hint: "Del catálogo. Si el número no tiene mapa validado, la salida queda pendiente y no vende asientos." });
+    const editDay = day;
+    const coach = input({ label: "Número de coche", value: x.a?.coach || "", list: "coach-list", hint: "Elegí un interno activo con mapa validado. No se quitarán plazas ocupadas." });
     const dl = h("datalist", { id: "coach-list" }, ...list.map((c) => h("option", { value: c.number }, `${c.capacity} asientos${c.validated ? "" : " (sin validar)"}`)));
     const driver = input({ label: "Chofer (nombre y apellido)", value: x.a?.driver || "", max: 80 }), guard = input({ label: "Guarda (nombre y apellido)", value: x.a?.guard || "", max: 80 });
     const msg = input({ label: "Mensaje del diagramador (pegalo tal cual)", long: true, rows: 3, value: x.a?.message || "", max: 2000 });
     const conflicts = x.a?.conflicts_open ? h("div", { class: "warn" }, `Conflictos abiertos: asientos ${x.a.conflicts.map((c) => c.seat).join(", ")}. Reubicá a esos pasajeros o bloqueos y anotá cómo se resolvió.`) : null;
     const res = input({ label: "Cómo se resolvió", max: 300 });
-    const send = async (force) => {
-      try { const r = await rpc("trip_assign", { p_route: x.r.id, p_date: day, p_time: x.t, p_coach: coach.get(), p_driver: driver.get(), p_guard: guard.get(), p_message: msg.get(), p_force: force }); dr.close(); toast(r.assignment.conflicts_open ? "Guardado con conflictos para resolver." : "Asignación guardada.", r.assignment.conflicts_open ? "err" : "ok", 6000); loadAsg(); }
-      catch (e) {
-        const m = String(e.message);
-        if (/^CONFLICTO:/.test(m) && await confirmBox(h("div", {}, h("h3", {}, "Hay asientos ocupados que el coche nuevo no tiene"), h("p", {}, why(e))), "Cambiar igual y marcar para resolver", "No cambiar")) return send(true);
-        if (!/^CONFLICTO:/.test(m)) toast(why(e), "err", 8000);
-      }
+    let saving=false;
+    const send = async () => {
+      if(saving)return;
+      saving=true;
+      try {
+        const r = await rpc("trip_assign_checked", { p_route: x.r.id, p_date: editDay, p_time: x.t, p_coach: coach.get(), p_driver: driver.get(), p_guard: guard.get(), p_message: msg.get(), p_expected:x.a?.id||null });
+        if(!r?.assignment?.coach_ok||r.assignment.conflicts_open)throw Error("No se pudo confirmar la asignación.");
+        dr.close(); toast("Asignación guardada.", "ok", 6000); loadAsg();
+      } catch (e) { toast(why(e), "err", 8000); }
+      finally { saving=false; }
     };
     const body = h("div", { class: "vstack" }, h("p", {}, h("strong", {}, `${routeName(ctx.data().content, x.r.id)} · ${fmtDay(day)} · ${x.t}`)), conflicts, coach.el, dl, h("div", { class: "grid2" }, driver.el, guard.el), msg.el,
       x.a?.conflicts_open ? res.el : null, x.a ? h("p", { class: "hint" }, `Última carga: ${x.a.loaded_by}, ${stamp(x.a.loaded_at)}.`) : null);
     const foot = [x.a?.conflicts_open ? h("button", { type: "button", class: "btn btn--ghost", onclick: async () => { try { await rpc("trip_assign_resolve", { p_id: x.a.id, p_note: res.get() }); dr.close(); toast("Conflicto resuelto.", "ok"); loadAsg(); } catch (e) { toast(why(e), "err"); } } }, "Marcar resuelto") : null,
-      h("button", { type: "button", class: "btn btn--primary", onclick: () => send(false) }, "Guardar la asignación")];
+      h("button", { type: "button", class: "btn btn--primary", onclick: send }, "Guardar la asignación")];
     const dr = drawer({ title: "Asignar coche a la salida", sub: "Lo que informó el diagramador", body, foot });
   }
   load();

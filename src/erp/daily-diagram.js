@@ -69,11 +69,11 @@ export function dailyDiagram({routes,day,coaches,current,rpc,can,why,onSaved,dir
    if(!Array.isArray(live))throw Error("No se pudo verificar la diagramación actual.");
    for(const d of batch){
     const x=rows.find(r=>r.key===d.key),current=live.find(z=>z.route===x.r.id&&z.time===x.t)||null;
-    if(same(current,d)){result.set(d.key,"Ya publicado · sin duplicar");draft.delete(d.key);ok++;continue;}
+    if(same(current,d)&&current.coach_ok&&!current.conflicts_open){x.existing=current;result.set(d.key,"Ya publicado · sin duplicar");draft.delete(d.key);ok++;continue;}
     if((current?.id||null)!==(x.existing?.id||null)){result.set(d.key,"Cambió en otra sesión · revisar");continue;}
     if(current?.conflicts_open){result.set(d.key,"Conflicto abierto · resolver desde el detalle");continue;}
     try{
-      const r=await rpc("trip_assign",{p_route:x.r.id,p_date:day,p_time:x.t,p_coach:d.coach,p_driver:d.driver,p_guard:d.guard,p_message:d.message,p_force:false});
+      const r=await rpc("trip_assign_checked",{p_route:x.r.id,p_date:day,p_time:x.t,p_coach:d.coach,p_driver:d.driver,p_guard:d.guard,p_message:d.message,p_expected:x.existing?.id||null});
       if(!r?.assignment?.id||String(r.assignment.coach)!==d.coach||!r.assignment.coach_ok||r.assignment.conflicts_open){result.set(d.key,"Verificar asignación: respuesta incompleta");continue;}
       x.existing=r.assignment;result.set(d.key,`Publicado · ${r.assignment.capacity||coachOf(d.coach).capacity} plazas`);draft.delete(d.key);ok++;
     }catch(e){result.set(d.key,"No publicado: "+why(e));}
